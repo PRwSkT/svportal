@@ -100,10 +100,31 @@ function defaultChannelsForBrand(brand: BrandId): TargetChannelsConfig {
   };
 }
 
+export interface DraftPublishedInfo {
+  status: SocialPostRecord['status'];
+  fbPostId: string | null;
+  fbPermalink: string | null;
+  igMediaId: string | null;
+  igPermalink: string | null;
+  websiteNewsId: string | null;
+}
+
+function toDraftPublishedInfo(draft: SocialPostRecord): DraftPublishedInfo {
+  return {
+    status: draft.status,
+    fbPostId: draft.fb_post_id || null,
+    fbPermalink: draft.fb_permalink || null,
+    igMediaId: draft.ig_media_id || null,
+    igPermalink: draft.ig_permalink || null,
+    websiteNewsId: draft.website_news_id || null,
+  };
+}
+
 export function PostAssistantStudio() {
   const { isThai } = useLanguage();
 
   const [draftId, setDraftId] = useState<string | null>(null);
+  const [publishedInfo, setPublishedInfo] = useState<DraftPublishedInfo | null>(null);
   const [brand, setBrand] = useState<BrandId>('main');
   const [mediaMode, setMediaMode] = useState<MediaMode>('photo');
   const [brief, setBrief] = useState<ActivityBrief>(createEmptyBrief);
@@ -168,25 +189,78 @@ export function PostAssistantStudio() {
       })
       .catch(() => {});
 
-    loadLocalAutosave().then((snap) => {
+    loadLocalAutosave().then(async (snap) => {
       if (!snap) return;
+      if (snap.isPublishedCompleted) {
+        await clearLocalAutosave();
+        return;
+      }
       const hasContent =
         Boolean(snap.brief?.activityName?.trim()) ||
         Boolean(snap.captions?.social?.fb_th?.trim());
       if (!hasContent) return;
-      setDraftId(snap.draftId || null);
+
+      let resolvedDraftId = snap.draftId || null;
+      let resolvedPublishedInfo: DraftPublishedInfo | null = null;
+      let detachedEditedCopy = false;
+
+      if (resolvedDraftId) {
+        try {
+          const res = await fetch(`/api/post-assistant/drafts/${resolvedDraftId}`);
+          const parsed = await safeReadJson<{ draft?: SocialPostRecord }>(res);
+          if (parsed.ok && parsed.data?.draft) {
+            const serverDraft = parsed.data.draft;
+            const hasSocialPublished = Boolean(serverDraft.fb_post_id || serverDraft.ig_media_id);
+            const hasErrors = Object.keys(serverDraft.channel_errors || {}).length > 0;
+            const serverCompleted =
+              serverDraft.status === 'published' || (hasSocialPublished && !hasErrors);
+
+            if (serverCompleted) {
+              const localTitle = (snap.brief?.activityName || '').trim();
+              const serverTitle = (serverDraft.activity_brief?.activityName || '').trim();
+              if (localTitle && localTitle !== serverTitle) {
+                resolvedDraftId = null;
+                resolvedPublishedInfo = null;
+                detachedEditedCopy = true;
+                await saveLocalAutosave({
+                  ...snap,
+                  draftId: null,
+                  isPublishedCompleted: false,
+                });
+              } else {
+                await clearLocalAutosave();
+                return;
+              }
+            } else {
+              resolvedPublishedInfo = toDraftPublishedInfo(serverDraft);
+            }
+          } else if (res.status === 404) {
+            resolvedDraftId = null;
+          }
+        } catch {
+          // Offline / transient error: preserve snap
+        }
+      }
+
+      setDraftId(resolvedDraftId);
+      setPublishedInfo(resolvedPublishedInfo);
       setBrand(snap.brand || 'main');
       setMediaMode(snap.mediaMode || 'photo');
       setBrief(snap.brief || createEmptyBrief());
       setCoverHeadline(snap.coverHeadline || createEmptyHeadline());
       setCaptions(snap.captions || createEmptyCaptions());
       setChannels(snap.targetChannels || defaultChannelsForBrand(snap.brand || 'main'));
-      toast.info('กู้คืนร่างล่าสุดจากอุปกรณ์อัตโนมัติแล้ว (กรุณาเลือกรูปใหม่หากเพิ่งรีเฟรช)');
+      toast.info(
+        detachedEditedCopy
+          ? 'กู้คืนข้อความร่างใหม่จากอุปกรณ์แล้ว (แยกออกจากโพสต์เก่าที่เผยแพร่ไปแล้ว)'
+          : 'กู้คืนร่างล่าสุดจากอุปกรณ์อัตโนมัติแล้ว (กรุณาเลือกรูปหรือวิดีโอใหม่หากเพิ่งรีเฟรช)'
+      );
     });
   }, []);
 
   // Autosave to IndexedDB + Supabase draft (debounced)
   useEffect(() => {
+    if (publishedInfo?.status === 'published') return;
     const timer = setTimeout(async () => {
       const hasAnyInput =
         Boolean(brief.activityName.trim()) ||
@@ -230,7 +304,7 @@ export function PostAssistantStudio() {
     }, 900);
 
     return () => clearTimeout(timer);
-  }, [draftId, brand, mediaMode, brief, coverHeadline, captions, channels]);
+  }, [draftId, publishedInfo, brand, mediaMode, brief, coverHeadline, captions, channels]);
 
   // Live debounced cover preview rendering
   const activePhotos = useMemo(
@@ -281,8 +355,7 @@ export function PostAssistantStudio() {
   const effectiveFbPreviewUrl = mediaMode === 'photo' && leadPhoto ? fbPreviewUrl : null;
   const effectiveIgPreviewUrl = mediaMode === 'photo' && leadPhoto ? igPreviewUrl : null;
 
-  const ensureDraftId = useCallback(async (): Promise<string> => {
-    if (draftId) return draftId;
+  const createFreshDraftId = useCallback(async (): Promise<string> => {
     const res = await fetch('/api/post-assistant/drafts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -300,15 +373,38 @@ export function PostAssistantStudio() {
       throw new Error(parsed.errorMessage || 'Failed to create server draft');
     }
     setDraftId(parsed.data.id);
+    setPublishedInfo(null);
     return parsed.data.id;
-  }, [draftId, brand, mediaMode, brief, coverHeadline, captions, channels]);
+  }, [brand, mediaMode, brief, coverHeadline, captions, channels]);
+
+  const ensureDraftId = useCallback(async (): Promise<string> => {
+    if (draftId) return draftId;
+    return createFreshDraftId();
+  }, [draftId, createFreshDraftId]);
+
+  const detachPublishedDraftIfNeeded = useCallback(() => {
+    if (
+      publishedInfo &&
+      (publishedInfo.status === 'published' || publishedInfo.fbPostId || publishedInfo.igMediaId)
+    ) {
+      setDraftId(null);
+      setPublishedInfo(null);
+    }
+  }, [publishedInfo]);
 
   const handleSelectBrand = (nextBrand: BrandId) => {
+    detachPublishedDraftIfNeeded();
     setBrand(nextBrand);
     setChannels(defaultChannelsForBrand(nextBrand));
   };
 
+  const handleSelectMode = (nextMode: MediaMode) => {
+    detachPublishedDraftIfNeeded();
+    setMediaMode(nextMode);
+  };
+
   const handleAddPhotos = (files: File[]) => {
+    detachPublishedDraftIfNeeded();
     const newItems: StudioPhotoItem[] = files.map((file) => ({
       id: crypto.randomUUID(),
       file,
@@ -321,6 +417,7 @@ export function PostAssistantStudio() {
   };
 
   const handleReplacePhotos = (files: File[]) => {
+    detachPublishedDraftIfNeeded();
     setPhotos((prev) => {
       for (const p of prev) URL.revokeObjectURL(p.previewUrl);
       return files.map((file) => ({
@@ -335,6 +432,9 @@ export function PostAssistantStudio() {
   };
 
   const handleSelectVideo = (file: File | null) => {
+    if (file) {
+      detachPublishedDraftIfNeeded();
+    }
     setVideoPreviewUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return file ? URL.createObjectURL(file) : null;
@@ -399,10 +499,18 @@ export function PostAssistantStudio() {
 
     setIsGenerating(true);
     try {
-      let currentDraftId = draftId;
+      const isCompletedDraft = Boolean(
+        publishedInfo &&
+          (publishedInfo.status === 'published' || publishedInfo.fbPostId || publishedInfo.igMediaId)
+      );
+      let currentDraftId = isCompletedDraft ? null : draftId;
+      if (isCompletedDraft) {
+        setDraftId(null);
+        setPublishedInfo(null);
+      }
       if (!currentDraftId) {
         try {
-          currentDraftId = await ensureDraftId();
+          currentDraftId = await createFreshDraftId();
         } catch {
           // Graceful: allow AI generation even before DB migration
         }
@@ -631,16 +739,14 @@ export function PostAssistantStudio() {
     }
   };
 
-  const handleReset = async () => {
-    if (!confirm(isThai ? 'เริ่มโพสต์ใหม่? ข้อมูลที่ยังไม่บันทึกร่างบนหน้าจอจะถูกล้าง' : 'Start a new post?')) {
-      return;
-    }
+  const resetToNewPost = async () => {
     setPhotos((prev) => {
       for (const p of prev) URL.revokeObjectURL(p.previewUrl);
       return [];
     });
     handleSelectVideo(null);
     setDraftId(null);
+    setPublishedInfo(null);
     setBrief(createEmptyBrief());
     setCoverHeadline(createEmptyHeadline());
     setCaptions(createEmptyCaptions());
@@ -652,8 +758,16 @@ export function PostAssistantStudio() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleReset = async () => {
+    if (!confirm(isThai ? 'เริ่มโพสต์ใหม่? ข้อมูลที่ยังไม่บันทึกร่างบนหน้าจอจะถูกล้าง' : 'Start a new post?')) {
+      return;
+    }
+    await resetToNewPost();
+  };
+
   const handleLoadDraft = (draft: SocialPostRecord) => {
     setDraftId(draft.id);
+    setPublishedInfo(toDraftPublishedInfo(draft));
     setBrand(draft.brand);
     setMediaMode(draft.media_mode);
     setBrief(draft.activity_brief || createEmptyBrief());
@@ -695,7 +809,7 @@ export function PostAssistantStudio() {
         brand={brand}
         onSelectBrand={handleSelectBrand}
         mediaMode={mediaMode}
-        onSelectMode={setMediaMode}
+        onSelectMode={handleSelectMode}
         metaHealth={metaHealth}
         isSavingDraft={isSavingDraft}
         lastSavedAt={lastSavedAt}
@@ -836,7 +950,13 @@ export function PostAssistantStudio() {
         isOpen={isPublishOpen}
         onClose={() => setIsPublishOpen(false)}
         draftId={draftId}
+        publishedInfo={publishedInfo}
         onEnsureDraftId={ensureDraftId}
+        onCreateFreshDraftId={createFreshDraftId}
+        onStartNewPost={() => {
+          setIsPublishOpen(false);
+          void resetToNewPost();
+        }}
         brand={brand}
         mediaMode={mediaMode}
         brief={brief}
@@ -848,8 +968,19 @@ export function PostAssistantStudio() {
         onChangeChannels={setChannels}
         isGoldExample={isGoldExample}
         onToggleGoldExample={handleToggleGoldExample}
-        onPublishedSuccess={() => {
-          toast.success(isThai ? 'อัปเดตสถานะการเผยแพร่เรียบร้อย!' : 'Publish flow updated!');
+        onPublishedSuccess={(summary) => {
+          setPublishedInfo((prev) => ({
+            status: summary.allSelectedSucceeded ? 'published' : 'partial',
+            fbPostId: summary.fbPermalink ? summary.fbPermalink : prev?.fbPostId || null,
+            fbPermalink: summary.fbPermalink || prev?.fbPermalink || null,
+            igMediaId: summary.igPermalink ? summary.igPermalink : prev?.igMediaId || null,
+            igPermalink: summary.igPermalink || prev?.igPermalink || null,
+            websiteNewsId: summary.webSlug ? summary.webSlug : prev?.websiteNewsId || null,
+          }));
+          if (summary.allSelectedSucceeded) {
+            void clearLocalAutosave();
+            toast.success(isThai ? 'เผยแพร่โพสต์เรียบร้อยแล้ว!' : 'Post published!');
+          }
         }}
         isThai={isThai}
       />

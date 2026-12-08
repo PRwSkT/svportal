@@ -62,6 +62,7 @@ type MetaJsonResponse = Record<string, unknown> & {
   status_code?: string;
   status?: string;
   permalink?: string;
+  permalink_url?: string;
 };
 
 async function metaFetch(url: string, init?: RequestInit): Promise<MetaJsonResponse> {
@@ -226,9 +227,33 @@ export async function publishFacebookPhotos(params: {
     body: feedForm,
   });
 
-  const postId = String(feedRes.id);
-  const permalink = `https://www.facebook.com/${postId.replace('_', '/posts/')}`;
+  const postId = typeof feedRes?.id === 'string' || typeof feedRes?.id === 'number' ? String(feedRes.id).trim() : '';
+  if (!postId) {
+    throw new Error('Meta Graph API returned empty Facebook post ID');
+  }
+  const fallbackPermalink = `https://www.facebook.com/${postId.replace('_', '/posts/')}`;
+  const permalink = await resolveFacebookPermalink(version, postId, pageToken, fallbackPermalink);
   return { postId, permalink };
+}
+
+async function resolveFacebookPermalink(
+  version: string,
+  objectId: string,
+  pageToken: string,
+  fallbackUrl: string
+): Promise<string> {
+  try {
+    const pParams = new URLSearchParams({ fields: 'permalink_url' });
+    appendAuthParams(pParams, pageToken);
+    const pRes = await metaFetch(`https://graph.facebook.com/${version}/${objectId}?${pParams.toString()}`);
+    if (typeof pRes?.permalink_url === 'string' && pRes.permalink_url.trim()) {
+      const raw = pRes.permalink_url.trim();
+      return raw.startsWith('http') ? raw : `https://www.facebook.com${raw.startsWith('/') ? '' : '/'}${raw}`;
+    }
+  } catch {
+    // non-fatal fallback
+  }
+  return fallbackUrl;
 }
 
 export async function createInstagramPhotoContainers(params: {
@@ -399,10 +424,15 @@ export async function publishFacebookVideoByUrl(params: {
     signal: AbortSignal.timeout(24000),
   });
 
-  const videoId = String(res.id);
+  const videoId = typeof res?.id === 'string' || typeof res?.id === 'number' ? String(res.id).trim() : '';
+  if (!videoId) {
+    throw new Error('Meta Graph API returned empty Facebook video ID');
+  }
+  const fallbackPermalink = `https://www.facebook.com/${pageId}/videos/${videoId}`;
+  const permalink = await resolveFacebookPermalink(version, videoId, pageToken, fallbackPermalink);
   return {
     postId: videoId,
-    permalink: `https://www.facebook.com/${pageId}/videos/${videoId}`,
+    permalink,
   };
 }
 

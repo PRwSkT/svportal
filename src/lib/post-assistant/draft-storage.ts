@@ -22,6 +22,7 @@ export interface LocalAutosaveSnapshot {
   captions: StructuredCaptions;
   targetChannels: TargetChannelsConfig;
   savedAt: string;
+  isPublishedCompleted?: boolean;
 }
 
 function openAutosaveDb(): Promise<IDBDatabase> {

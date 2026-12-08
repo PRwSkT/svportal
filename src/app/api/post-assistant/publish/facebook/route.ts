@@ -25,6 +25,7 @@ export async function POST(request: Request) {
     const caption = typeof body?.caption === 'string' ? body.caption.trim() : '';
     const storagePaths: string[] = Array.isArray(body?.storagePaths) ? body.storagePaths : [];
     const pdpaAttested = body?.pdpaAttested === true;
+    const forceRepublish = body?.forceRepublish === true;
 
     if (!isValidUuid(draftId)) {
       return NextResponse.json({ error: 'Valid draftId is required' }, { status: 400 });
@@ -51,8 +52,8 @@ export async function POST(request: Request) {
       throw draftErr;
     }
 
-    // Idempotency guard: do not double-post to Facebook if already succeeded
-    if (draft?.fb_post_id) {
+    // Idempotency guard: do not double-post to Facebook unless caller explicitly requests a fresh publish
+    if (draft?.fb_post_id && !forceRepublish) {
       return NextResponse.json({
         success: true,
         alreadyPublished: true,
@@ -78,7 +79,7 @@ export async function POST(request: Request) {
         .update({
           fb_post_id: published.postId,
           fb_permalink: published.permalink,
-          status: 'published',
+          status: Object.keys(nextErrors).length > 0 ? 'partial' : 'published',
           pdpa_attested: true,
           pdpa_attested_by: auth.user.id,
           pdpa_attested_at: new Date().toISOString(),

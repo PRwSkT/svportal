@@ -13,6 +13,8 @@ import {
   Star,
   Globe,
   RefreshCw,
+  ExternalLink,
+  Plus,
 } from 'lucide-react';
 
 function FacebookBadgeIcon({ className }: { className?: string }) {
@@ -65,12 +67,16 @@ import {
   WebsitePublishPayload,
 } from '@/lib/post-assistant/types';
 import { StudioPhotoItem } from './MediaDropzoneGrid';
+import type { DraftPublishedInfo } from './PostAssistantStudio';
 
 interface PublishDrawerModalProps {
   isOpen: boolean;
   onClose: () => void;
   draftId: string | null;
+  publishedInfo: DraftPublishedInfo | null;
   onEnsureDraftId: () => Promise<string>;
+  onCreateFreshDraftId: () => Promise<string>;
+  onStartNewPost: () => void;
   brand: BrandId;
   mediaMode: MediaMode;
   brief: ActivityBrief;
@@ -82,7 +88,13 @@ interface PublishDrawerModalProps {
   onChangeChannels: (next: TargetChannelsConfig) => void;
   isGoldExample: boolean;
   onToggleGoldExample: (next: boolean) => Promise<void>;
-  onPublishedSuccess: () => void;
+  onPublishedSuccess: (summary: {
+    draftId: string;
+    allSelectedSucceeded: boolean;
+    fbPermalink?: string;
+    igPermalink?: string;
+    webSlug?: string;
+  }) => void;
   isThai: boolean;
 }
 
@@ -176,7 +188,10 @@ export function PublishDrawerModal({
   isOpen,
   onClose,
   draftId,
+  publishedInfo,
   onEnsureDraftId,
+  onCreateFreshDraftId,
+  onStartNewPost,
   brand,
   mediaMode,
   brief,
@@ -203,7 +218,27 @@ export function PublishDrawerModal({
   const [webState, setWebState] = useState<StepStatus>('idle');
   const [channelError, setChannelError] = useState<Record<string, string>>({});
   const [resultLinks, setResultLinks] = useState<{ fb?: string; ig?: string; webSlug?: string }>({});
+  const [skippedExisting, setSkippedExisting] = useState<{ fb?: boolean; ig?: boolean }>({});
   const uploadedVideoCacheRef = useRef<{ key: string; storagePath: string } | null>(null);
+  const isPublishingRef = useRef(false);
+  const justAdoptedDraftIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (isPublishingRef.current) return;
+    if (draftId && draftId === justAdoptedDraftIdRef.current) {
+      justAdoptedDraftIdRef.current = null;
+      return;
+    }
+    setFbState('idle');
+    setIgState('idle');
+    setWebState('idle');
+    setChannelError({});
+    setResultLinks({});
+    setSkippedExisting({});
+    setProgressText('');
+    setPdpaAttested(false);
+    uploadedVideoCacheRef.current = null;
+  }, [draftId]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -261,17 +296,60 @@ export function PublishDrawerModal({
     }
   };
 
+  const needsSocialMedia = Boolean(
+    channels.facebook || (profile.supportsInstagram && channels.instagram)
+  );
+  const hasRequiredMedia =
+    mediaMode === 'photo' ? activePhotos.length > 0 : Boolean(videoFile);
+  const missingMediaForSocial = needsSocialMedia && !hasRequiredMedia;
+
   const runPublishFlow = async (onlyFailed?: boolean) => {
     if (!pdpaAttested) {
       toast.error(isThai ? 'กรุณาติ๊กยืนยัน PDPA ก่อนโพสต์' : 'Please attest PDPA compliance first');
       return;
     }
+    if (missingMediaForSocial) {
+      toast.error(
+        isThai
+          ? 'กรุณาเลือกรูปภาพหรือไฟล์วิดีโอก่อนเผยแพร่ขึ้น Facebook / Instagram'
+          : 'Please attach photo or video media before publishing to Facebook / Instagram'
+      );
+      return;
+    }
 
+    isPublishingRef.current = true;
     setIsPublishing(true);
     setChannelError({});
+    if (!onlyFailed) {
+      setFbState('idle');
+      setIgState('idle');
+      setWebState('idle');
+      setResultLinks({});
+      setSkippedExisting({});
+    }
+
+    let localFbUrl = onlyFailed ? resultLinks.fb : undefined;
+    let localIgUrl = onlyFailed ? resultLinks.ig : undefined;
+    let localWebSlug = onlyFailed ? resultLinks.webSlug : undefined;
+    let hadError = false;
+    let hadSuccess = false;
 
     try {
-      const resolvedDraftId = draftId || (await onEnsureDraftId());
+      const fbAlreadyOnDraft = Boolean(publishedInfo?.fbPostId);
+      const igAlreadyOnDraft = Boolean(publishedInfo?.igMediaId);
+      const selectedFb = Boolean(channels.facebook);
+      const selectedIg = Boolean(profile.supportsInstagram && channels.instagram);
+      const allSelectedSocialAlreadyOnDraft =
+        (selectedFb || selectedIg) &&
+        (!selectedFb || fbAlreadyOnDraft) &&
+        (!selectedIg || igAlreadyOnDraft);
+      const forceFreshPublish = !onlyFailed && allSelectedSocialAlreadyOnDraft;
+      const passForceRepublish = !onlyFailed;
+
+      const resolvedDraftId = forceFreshPublish
+        ? await onCreateFreshDraftId()
+        : draftId || (await onEnsureDraftId());
+      justAdoptedDraftIdRef.current = resolvedDraftId;
 
       if (mediaMode === 'photo') {
         const fbTargetPhotos = activePhotos.slice(0, 20);
@@ -285,27 +363,27 @@ export function PublishDrawerModal({
 
         if (channels.facebook && (!onlyFailed || fbState !== 'done')) {
           setFbState('running');
-          for (let i = 0; i < fbTargetPhotos.length; i++) {
-            setProgressText(`เตรียมและอัปโหลดภาพ Facebook ${i + 1}/${fbTargetPhotos.length}...`);
-            const blob = await renderFacebookPhotoByIndex({
-              brand,
-              index: i,
-              file: fbTargetPhotos[i].file,
-              headline: profile.supportsCoverHeadline ? headline : null,
-              focalPoint: fbTargetPhotos[i].focalPoint,
-            });
-            const uploaded = await uploadBlobViaSignedUrl({
-              draftId: resolvedDraftId,
-              bucket: 'post-media',
-              variant: 'fb',
-              blob,
-              contentType: 'image/jpeg',
-            });
-            fbPaths.push(uploaded.storagePath);
-            await yieldFrame();
-          }
-
           try {
+            for (let i = 0; i < fbTargetPhotos.length; i++) {
+              setProgressText(`เตรียมและอัปโหลดภาพ Facebook ${i + 1}/${fbTargetPhotos.length}...`);
+              const blob = await renderFacebookPhotoByIndex({
+                brand,
+                index: i,
+                file: fbTargetPhotos[i].file,
+                headline: profile.supportsCoverHeadline ? headline : null,
+                focalPoint: fbTargetPhotos[i].focalPoint,
+              });
+              const uploaded = await uploadBlobViaSignedUrl({
+                draftId: resolvedDraftId,
+                bucket: 'post-media',
+                variant: 'fb',
+                blob,
+                contentType: 'image/jpeg',
+              });
+              fbPaths.push(uploaded.storagePath);
+              await yieldFrame();
+            }
+
             setProgressText('กำลังเผยแพร่โพสต์บน Facebook...');
             const fbRes = await fetch('/api/post-assistant/publish/facebook', {
               method: 'POST',
@@ -316,13 +394,20 @@ export function PublishDrawerModal({
                 caption: fbCaption,
                 storagePaths: fbPaths,
                 pdpaAttested: true,
+                forceRepublish: passForceRepublish,
               }),
             });
-            const fbParsed = await safeReadJson<{ permalink?: string }>(fbRes);
+            const fbParsed = await safeReadJson<{ alreadyPublished?: boolean; permalink?: string }>(fbRes);
             if (!fbParsed.ok) throw new Error(fbParsed.errorMessage || 'Facebook publish failed');
+            if (fbParsed.data?.alreadyPublished) {
+              setSkippedExisting((prev) => ({ ...prev, fb: true }));
+            }
+            localFbUrl = fbParsed.data?.permalink;
+            hadSuccess = true;
             setFbState('done');
             setResultLinks((prev) => ({ ...prev, fb: fbParsed.data?.permalink }));
           } catch (err: unknown) {
+            hadError = true;
             setFbState('error');
             setChannelError((prev) => ({ ...prev, facebook: toErrMessage(err, 'FB error') }));
           }
@@ -362,6 +447,7 @@ export function PublishDrawerModal({
                 caption: igCaption,
                 storagePaths: igPaths,
                 pdpaAttested: true,
+                forceRepublish: passForceRepublish,
               }),
             });
             const igParsed = await safeReadJson<{
@@ -373,6 +459,9 @@ export function PublishDrawerModal({
             const igJson = igParsed.data;
 
             if (igJson?.alreadyPublished) {
+              setSkippedExisting((prev) => ({ ...prev, ig: true }));
+              localIgUrl = igJson.permalink;
+              hadSuccess = true;
               setIgState('done');
               setResultLinks((prev) => ({ ...prev, ig: igJson.permalink }));
             } else if (igJson?.containerId) {
@@ -384,12 +473,15 @@ export function PublishDrawerModal({
                 mediaLabel: 'ภาพ',
                 onProgress: setProgressText,
               });
+              localIgUrl = igPub.permalink;
+              hadSuccess = true;
               setResultLinks((prev) => ({ ...prev, ig: igPub.permalink }));
               setIgState('done');
             } else {
               throw new Error('Missing Instagram container ID');
             }
           } catch (err: unknown) {
+            hadError = true;
             setIgState('error');
             setChannelError((prev) => ({ ...prev, instagram: toErrMessage(err, 'IG error') }));
           }
@@ -468,9 +560,12 @@ export function PublishDrawerModal({
             });
             const webParsed = await safeReadJson<{ data?: { slug?: string } }>(webRes);
             if (!webParsed.ok) throw new Error(webParsed.errorMessage || 'Website sync failed');
+            localWebSlug = webParsed.data?.data?.slug;
+            hadSuccess = true;
             setWebState('done');
             setResultLinks((prev) => ({ ...prev, webSlug: webParsed.data?.data?.slug }));
           } catch (err: unknown) {
+            hadError = true;
             setWebState('error');
             setChannelError((prev) => ({ ...prev, website: toErrMessage(err, 'Website error') }));
           }
@@ -515,13 +610,20 @@ export function PublishDrawerModal({
                 caption: fbCaption,
                 title: brief.activityName,
                 pdpaAttested: true,
+                forceRepublish: passForceRepublish,
               }),
             });
-            const parsed = await safeReadJson<{ permalink?: string }>(res);
+            const parsed = await safeReadJson<{ alreadyPublished?: boolean; permalink?: string }>(res);
             if (!parsed.ok) throw new Error(parsed.errorMessage || 'FB Video failed');
+            if (parsed.data?.alreadyPublished) {
+              setSkippedExisting((prev) => ({ ...prev, fb: true }));
+            }
+            localFbUrl = parsed.data?.permalink;
+            hadSuccess = true;
             setFbState('done');
             setResultLinks((prev) => ({ ...prev, fb: parsed.data?.permalink }));
           } catch (err: unknown) {
+            hadError = true;
             setFbState('error');
             setChannelError((prev) => ({ ...prev, facebook: toErrMessage(err, 'FB video error') }));
           }
@@ -541,6 +643,7 @@ export function PublishDrawerModal({
                 storagePath: uploadedVideo.storagePath,
                 caption: igCaption,
                 pdpaAttested: true,
+                forceRepublish: passForceRepublish,
               }),
             });
             const parsed = await safeReadJson<{
@@ -551,6 +654,9 @@ export function PublishDrawerModal({
             if (!parsed.ok) throw new Error(parsed.errorMessage || 'IG Reels failed');
             const igJson = parsed.data;
             if (igJson?.alreadyPublished) {
+              setSkippedExisting((prev) => ({ ...prev, ig: true }));
+              localIgUrl = igJson.permalink;
+              hadSuccess = true;
               setResultLinks((prev) => ({ ...prev, ig: igJson.permalink }));
               setIgState('done');
             } else if (igJson?.containerId) {
@@ -562,12 +668,15 @@ export function PublishDrawerModal({
                 mediaLabel: 'วิดีโอ Reels',
                 onProgress: setProgressText,
               });
+              localIgUrl = igPub.permalink;
+              hadSuccess = true;
               setResultLinks((prev) => ({ ...prev, ig: igPub.permalink }));
               setIgState('done');
             } else {
               throw new Error('Missing Instagram Reels container ID');
             }
           } catch (err: unknown) {
+            hadError = true;
             setIgState('error');
             setChannelError((prev) => ({ ...prev, instagram: toErrMessage(err, 'IG Reels error') }));
           }
@@ -610,25 +719,59 @@ export function PublishDrawerModal({
             });
             const webParsed = await safeReadJson<{ data?: { slug?: string } }>(webRes);
             if (!webParsed.ok) throw new Error(webParsed.errorMessage || 'Website video sync failed');
+            localWebSlug = webParsed.data?.data?.slug;
+            hadSuccess = true;
             setWebState('done');
             setResultLinks((prev) => ({ ...prev, webSlug: webParsed.data?.data?.slug }));
           } catch (err: unknown) {
+            hadError = true;
             setWebState('error');
             setChannelError((prev) => ({ ...prev, website: toErrMessage(err, 'Website error') }));
           }
         }
       }
 
-      onPublishedSuccess();
+      if (hadError && !hadSuccess) {
+        toast.error(isThai ? 'การเผยแพร่ไม่สำเร็จ กรุณาตรวจสอบข้อความแจ้งเตือน' : 'Publish failed');
+      } else if (hadError && hadSuccess) {
+        toast.warning(
+          isThai
+            ? 'เผยแพร่สำเร็จบางช่องทาง กรุณาตรวจสอบช่องทางที่ขึ้นสีแดง'
+            : 'Partially published; please check failed channels'
+        );
+        onPublishedSuccess({
+          draftId: resolvedDraftId,
+          allSelectedSucceeded: false,
+          fbPermalink: localFbUrl,
+          igPermalink: localIgUrl,
+          webSlug: localWebSlug,
+        });
+      } else if (hadSuccess) {
+        onPublishedSuccess({
+          draftId: resolvedDraftId,
+          allSelectedSucceeded: true,
+          fbPermalink: localFbUrl,
+          igPermalink: localIgUrl,
+          webSlug: localWebSlug,
+        });
+      }
     } catch (err: unknown) {
       toast.error(toErrMessage(err, 'Publish failed'));
     } finally {
+      isPublishingRef.current = false;
       setIsPublishing(false);
       setProgressText('');
     }
   };
 
   const hasChannelErrors = Object.keys(channelError).length > 0;
+  const allSelectedFinishedSuccessfully =
+    !isPublishing &&
+    !hasChannelErrors &&
+    Boolean(channels.facebook || (profile.supportsInstagram && channels.instagram) || channels.website) &&
+    (!channels.facebook || fbState === 'done') &&
+    (!profile.supportsInstagram || !channels.instagram || igState === 'done') &&
+    (!channels.website || webState === 'done');
 
   return (
     <div
@@ -696,8 +839,23 @@ export function PublishDrawerModal({
                 <FacebookBadgeIcon className="w-4 h-4 text-[#1877F2]" />
                 <div>
                   <div className="text-sm font-semibold text-slate-800">Facebook ({profile.fbPageName})</div>
-                  <div className="text-[11px] text-slate-500">
-                    {fbState === 'done' && (resultLinks.fb || 'เผยแพร่แล้ว')}
+                  <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5">
+                    {fbState === 'done' && (
+                      <>
+                        <span>{skippedExisting.fb ? 'เคยเผยแพร่แล้วในร่างนี้' : 'เผยแพร่แล้ว'}</span>
+                        {resultLinks.fb && (
+                          <a
+                            href={resultLinks.fb}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-0.5 text-blue-600 hover:underline font-medium"
+                          >
+                            เปิดดูโพสต์จริง <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </>
+                    )}
                     {fbState === 'error' && <span className="text-rose-600">{channelError.facebook}</span>}
                   </div>
                 </div>
@@ -723,8 +881,23 @@ export function PublishDrawerModal({
                     <div className="text-sm font-semibold text-slate-800">
                       Instagram (@{profile.igHandle})
                     </div>
-                    <div className="text-[11px] text-slate-500">
-                      {igState === 'done' && (resultLinks.ig || 'เผยแพร่แล้ว')}
+                    <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5">
+                      {igState === 'done' && (
+                        <>
+                          <span>{skippedExisting.ig ? 'เคยเผยแพร่แล้วในร่างนี้' : 'เผยแพร่แล้ว'}</span>
+                          {resultLinks.ig && (
+                            <a
+                              href={resultLinks.ig}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-0.5 text-pink-600 hover:underline font-medium"
+                            >
+                              เปิดดูโพสต์จริง <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </>
+                      )}
                       {igState === 'error' && <span className="text-rose-600">{channelError.instagram}</span>}
                       {igState === 'idle' && (mediaMode === 'photo' ? 'สูงสุด 10 รูป (4:5 JPEG)' : 'Reels MP4')}
                     </div>
@@ -845,6 +1018,17 @@ export function PublishDrawerModal({
             </div>
           </label>
 
+          {missingMediaForSocial && (
+            <div className="text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                {isThai
+                  ? 'กรุณาเลือกรูปภาพหรือไฟล์วิดีโอก่อนเผยแพร่ขึ้น Facebook / Instagram'
+                  : 'Please attach at least 1 photo or video file before publishing to Facebook / Instagram'}
+              </span>
+            </div>
+          )}
+
           {progressText && (
             <div className="text-xs font-medium text-[#1B3A6B] bg-blue-50 border border-blue-200 rounded-xl px-3 py-2 flex items-center gap-2">
               <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -864,6 +1048,17 @@ export function PublishDrawerModal({
             {isThai ? 'ปิดหน้าต่าง' : 'Close'}
           </button>
 
+          {allSelectedFinishedSuccessfully && (
+            <button
+              type="button"
+              onClick={onStartNewPost}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{isThai ? 'เริ่มสร้างโพสต์ใหม่' : 'Start New Post'}</span>
+            </button>
+          )}
+
           {hasChannelErrors && (
             <button
               type="button"
@@ -881,6 +1076,7 @@ export function PublishDrawerModal({
             disabled={
               isPublishing ||
               !pdpaAttested ||
+              missingMediaForSocial ||
               (!channels.facebook && !channels.instagram && !channels.website)
             }
             onClick={() => runPublishFlow(false)}

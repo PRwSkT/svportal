@@ -21,6 +21,7 @@ export async function POST(request: Request) {
     const caption = typeof body?.caption === 'string' ? body.caption.trim() : '';
     const storagePaths: string[] = Array.isArray(body?.storagePaths) ? body.storagePaths : [];
     const pdpaAttested = body?.pdpaAttested === true;
+    const forceRepublish = body?.forceRepublish === true;
 
     if (brand !== 'main') {
       return NextResponse.json(
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
       throw draftErr;
     }
 
-    if (draft?.ig_media_id) {
+    if (draft?.ig_media_id && !forceRepublish) {
       return NextResponse.json({
         success: true,
         alreadyPublished: true,

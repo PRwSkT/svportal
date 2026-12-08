@@ -33,6 +33,7 @@ export async function POST(request: Request) {
     const caption = typeof body?.caption === 'string' ? body.caption.trim() : '';
     const title = typeof body?.title === 'string' ? body.title.trim() : undefined;
     const pdpaAttested = body?.pdpaAttested === true;
+    const forceRepublish = body?.forceRepublish === true;
 
     if (!isValidUuid(draftId)) {
       return NextResponse.json({ error: 'Valid draftId is required' }, { status: 400 });
@@ -65,7 +66,7 @@ export async function POST(request: Request) {
     const videoUrl = resolveSafePostMediaUrl(storagePath, draftId);
 
     if (channel === 'facebook') {
-      if (draft?.fb_post_id) {
+      if (draft?.fb_post_id && !forceRepublish) {
         return NextResponse.json({
           success: true,
           alreadyPublished: true,
@@ -83,7 +84,7 @@ export async function POST(request: Request) {
         .update({
           fb_post_id: published.postId,
           fb_permalink: published.permalink,
-          status: 'published',
+          status: Object.keys(nextErrors).length > 0 ? 'partial' : 'published',
           pdpa_attested: true,
           pdpa_attested_by: auth.user.id,
           pdpa_attested_at: new Date().toISOString(),
@@ -111,7 +112,7 @@ export async function POST(request: Request) {
     }
 
     // Instagram Reels
-    if (draft?.ig_media_id) {
+    if (draft?.ig_media_id && !forceRepublish) {
       return NextResponse.json({
         success: true,
         alreadyPublished: true,
