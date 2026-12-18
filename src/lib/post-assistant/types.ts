@@ -40,6 +40,50 @@ export interface CoverHeadline {
   detail: string;
 }
 
+export type FbCollageLayout =
+  | 'classic_square'
+  | 'split_panorama_top'
+  | 'editorial_2_3'
+  | 'hero_wide_top'
+  | 'tall_editorial_left';
+
+export type CoverGraphicStyle =
+  | 'classic_overlay'
+  | 'left_gradient'
+  | 'left_panel'
+  | 'bottom_editorial';
+
+export type CoverCiTheme = 'navy' | 'maroon' | 'black' | 'cream' | 'white';
+
+export type CoverContentMode = 'text' | 'graphic';
+
+export interface AIPhotoAdjustment {
+  index: number;
+  focal_x: number; // 0.0 - 1.0
+  focal_y: number; // 0.0 - 1.0
+  rotation_deg: number; // -15..15 straighten or -90/90/180 orientation fix
+}
+
+export interface CoverDesignConfig {
+  collageLayout: FbCollageLayout;
+  coverStyle: CoverGraphicStyle;
+  ciTheme: CoverCiTheme;
+  contentMode: CoverContentMode;
+  graphicScale: number; // 60 - 150 (%) for Facebook
+  graphicX?: number; // 0 - 100 (% horizontal anchor for Facebook)
+  graphicY?: number; // 0 - 100 (% vertical anchor for Facebook)
+  igGraphicScale?: number; // 60 - 150 (%) for Instagram
+  igGraphicX?: number; // 0 - 100 (% horizontal anchor for Instagram)
+  igGraphicY?: number; // 0 - 100 (% vertical anchor for Instagram)
+}
+
+export interface AIDesignRecommendation {
+  collage_layout: FbCollageLayout;
+  cover_style: Exclude<CoverGraphicStyle, 'classic_overlay'>;
+  ci_theme: CoverCiTheme;
+  design_reason_th: string;
+}
+
 export interface FocalPoint {
   x: number; // 0.0 - 1.0
   y: number; // 0.0 - 1.0
@@ -53,6 +97,7 @@ export interface MediaManifestItem {
   aiRejected?: boolean;
   aiOrder?: number;
   focalPoint: FocalPoint;
+  rotationDeg?: number;
   width?: number;
   height?: number;
   // Uploaded Supabase paths when staged/published
@@ -131,7 +176,9 @@ export interface AIGenerateResponse {
   ordered_image_indices: number[];
   cover_reason_th: string;
   cover_focal_point: FocalPoint;
+  photo_adjustments?: AIPhotoAdjustment[];
   cover_headline: CoverHeadline | null;
+  design_recommendation?: AIDesignRecommendation | null;
   social: SocialCaptions;
   website: WebsiteEditorialContent;
   quality: PostQualityAssessment;
@@ -147,6 +194,7 @@ export interface TargetChannelsConfig {
   websiteMode: 'publish' | 'draft' | 'schedule';
   scheduledAt?: string | null;
   triggerRebuild?: boolean;
+  coverDesign?: CoverDesignConfig;
 }
 
 export interface SocialPostRecord {

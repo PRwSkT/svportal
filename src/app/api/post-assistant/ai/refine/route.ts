@@ -27,6 +27,14 @@ export async function POST(request: Request) {
       preset,
       social,
       brief: brief || { activityName: '' },
+      coverHeadline:
+        body?.coverHeadline && typeof body.coverHeadline === 'object'
+          ? {
+              headline: typeof body.coverHeadline.headline === 'string' ? body.coverHeadline.headline : undefined,
+              subhead: typeof body.coverHeadline.subhead === 'string' ? body.coverHeadline.subhead : undefined,
+              detail: typeof body.coverHeadline.detail === 'string' ? body.coverHeadline.detail : undefined,
+            }
+          : undefined,
     });
 
     return NextResponse.json({ success: true, data: result });

@@ -1,18 +1,17 @@
 'use client';
 
-import { useMemo } from 'react';
-import { motion } from 'framer-motion';
+import { useMemo, useRef, useState, useEffect } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { 
-  GraduationCap, 
-  FileText, 
-  Users, 
-  Wallet, 
-  ShoppingBag, 
-  Settings, 
-  Megaphone,
+import {
+  GraduationCap,
+  FileText,
+  Users,
+  Wallet,
+  ShoppingBag,
+  Settings,
   QrCode,
   LineChart,
   ShoppingCart,
@@ -36,259 +35,547 @@ import {
   HandCoins,
   ScrollText,
   UserCheck,
-  Smartphone,
   MessageCircle,
   ClipboardList,
   Tv,
-  CalendarPlus
+  CalendarPlus,
+  Search,
+  X,
+  ChevronRight,
 } from 'lucide-react';
 import { getRoleConfig } from '@/lib/constants/roles';
+
+interface DepartmentTool {
+  id: string;
+  nameTh: string;
+  nameEn: string;
+  href: string;
+  Icon: typeof Clock;
+  keywords: string;
+  featured?: boolean;
+}
+
+interface DepartmentGroup {
+  id: string;
+  titleTh: string;
+  titleEn: string;
+  shortTh: string;
+  shortEn: string;
+  dotColor: string;
+  tileBg: string;
+  tileFeaturedBg: string;
+  tools: DepartmentTool[];
+}
+
+const DEPARTMENTS: DepartmentGroup[] = [
+  {
+    id: 'hr_admin',
+    titleTh: 'งานบุคคลและบริหาร',
+    titleEn: 'HR & Administration',
+    shortTh: 'บุคคล & KPI',
+    shortEn: 'HR & KPI',
+    dotColor: 'bg-[#7B1C3E]',
+    tileBg: 'bg-[#7B1C3E]/[0.09] text-[#7B1C3E]',
+    tileFeaturedBg: 'bg-[#7B1C3E] text-white',
+    tools: [
+      { id: 'admin_kpi', nameTh: 'ประเมิน KPI', nameEn: 'Staff KPI', href: '/admin/kpi', Icon: Award, keywords: 'kpi peer ประเมิน 360 evaluation', featured: true },
+      { id: 'admin_attendance', nameTh: 'รายงานลงเวลา', nameEn: 'Attendance Log', href: '/admin/attendance', Icon: Clock, keywords: 'ลงเวลา เข้างาน สแกน attendance' },
+      { id: 'admin_leave', nameTh: 'อนุมัติใบลา', nameEn: 'Leave Approvals', href: '/admin/leave', Icon: CalendarPlus, keywords: 'ใบลา ไปราชการ อนุมัติ leave' },
+      { id: 'admin_users', nameTh: 'ผู้ใช้งาน', nameEn: 'Users', href: '/admin/users', Icon: Users, keywords: 'ผู้ใช้ บุคลากร สิทธิ์ users' },
+      { id: 'esar_governance', nameTh: 'e-SAR / ใบอนุญาต', nameEn: 'e-SAR', href: '/admin/governance', Icon: ShieldCheck, keywords: 'esar ธรรมาภิบาล ใบอนุญาต governance' },
+    ],
+  },
+  {
+    id: 'academic',
+    titleTh: 'งานวิชาการและวัดผล',
+    titleEn: 'Academic Affairs',
+    shortTh: 'วิชาการ',
+    shortEn: 'Academic',
+    dotColor: 'bg-[#1B3A6B]',
+    tileBg: 'bg-[#1B3A6B]/[0.09] text-[#1B3A6B]',
+    tileFeaturedBg: 'bg-[#1B3A6B] text-white',
+    tools: [
+      { id: 'academic_hub', nameTh: 'ศูนย์วิชาการ', nameEn: 'Academic Hub', href: '/academic', Icon: GraduationCap, keywords: 'วิชาการ academic', featured: true },
+      { id: 'academic_gradebook', nameTh: 'ปพ.5 คะแนน', nameEn: 'Gradebook', href: '/academic/gradebook', Icon: BookOpen, keywords: 'ปพ5 เกรด คะแนน gradebook' },
+      { id: 'academic_early_years', nameTh: 'ปฐมวัย', nameEn: 'Early Years', href: '/academic/early-years', Icon: Baby, keywords: 'อนุบาล ปฐมวัย early years' },
+      { id: 'academic_assignments', nameTh: 'การบ้าน', nameEn: 'Assignments', href: '/academic/assignments', Icon: ClipboardList, keywords: 'การบ้าน ชิ้นงาน assignments' },
+      { id: 'academic_exams', nameTh: 'ข้อสอบ / OMR', nameEn: 'Exams & OMR', href: '/academic/exams', Icon: CheckSquare, keywords: 'ข้อสอบ omr exams' },
+      { id: 'academic_timetable', nameTh: 'ตารางสอน', nameEn: 'Timetable', href: '/academic/timetable', Icon: CalendarDays, keywords: 'ตารางสอน สอนแทน timetable' },
+      { id: 'academic_documents', nameTh: 'เอกสาร ปพ.1–6', nameEn: 'PP.1–6 Docs', href: '/academic/documents', Icon: ScrollText, keywords: 'ปพ1 ปพ2 ปพ3 ปพ6 documents' },
+      { id: 'academic_opec', nameTh: 'REGIS (สช.)', nameEn: 'OPEC REGIS', href: '/academic/opec', Icon: FileCheck2, keywords: 'สช regis opec' },
+      { id: 'calendar', nameTh: 'ปฏิทิน & เวรครู', nameEn: 'Calendar', href: '/calendar', Icon: CalendarDays, keywords: 'ปฏิทิน เวรครู calendar' },
+      { id: 'admin_academic', nameTh: 'ตั้งค่าหลักสูตร', nameEn: 'Setup', href: '/admin/academic', Icon: Settings, keywords: 'ตั้งค่า หลักสูตร setup' },
+    ],
+  },
+  {
+    id: 'registrar',
+    titleTh: 'งานทะเบียนและดูแลนักเรียน',
+    titleEn: 'Students & Pastoral Care',
+    shortTh: 'นักเรียน',
+    shortEn: 'Students',
+    dotColor: 'bg-[#0369A1]',
+    tileBg: 'bg-[#0369A1]/[0.09] text-[#0369A1]',
+    tileFeaturedBg: 'bg-[#0369A1] text-white',
+    tools: [
+      { id: 'admin_students', nameTh: 'ทะเบียนนักเรียน', nameEn: 'Students', href: '/admin/students', Icon: Users, keywords: 'นักเรียน ทะเบียน students', featured: true },
+      { id: 'student_attendance', nameTh: 'เช็กชื่อนักเรียน', nameEn: 'Roll Call', href: '/admin/students/attendance', Icon: UserCheck, keywords: 'เช็กชื่อ มาเรียน attendance' },
+      { id: 'pickup_dismissal', nameTh: 'รับ-ส่งเด็ก (QR)', nameEn: 'Smart Pickup', href: '/admin/safety/pickup', Icon: QrCode, keywords: 'รับส่ง qr pickup' },
+      { id: 'pastoral_care', nameTh: 'ดูแลนักเรียน SDQ', nameEn: 'Pastoral SDQ', href: '/pastoral', Icon: HeartHandshake, keywords: 'sdq เยี่ยมบ้าน ดูแลนักเรียน pastoral' },
+      { id: 'student_nutrition', nameTh: 'โภชนาการ / ครัว', nameEn: 'Nutrition', href: '/admin/students/nutrition', Icon: Apple, keywords: 'อาหารกลางวัน นม โภชนาการ nutrition' },
+      { id: 'van_safety', nameTh: 'รถตู้รับ-ส่ง', nameEn: 'School Van', href: '/admin/safety/van', Icon: Bus, keywords: 'รถตู้ รถโรงเรียน van' },
+      { id: 'school_infirmary', nameTh: 'ห้องพยาบาล', nameEn: 'Infirmary', href: '/admin/health/infirmary', Icon: Stethoscope, keywords: 'พยาบาล ป่วย ยา infirmary' },
+    ],
+  },
+  {
+    id: 'finance',
+    titleTh: 'งานการเงินและบัญชี',
+    titleEn: 'Finance & Accounting',
+    shortTh: 'การเงิน',
+    shortEn: 'Finance',
+    dotColor: 'bg-[#15803D]',
+    tileBg: 'bg-[#15803D]/[0.09] text-[#15803D]',
+    tileFeaturedBg: 'bg-[#15803D] text-white',
+    tools: [
+      { id: 'dashboard', nameTh: 'สรุปรายรับ', nameEn: 'Dashboard', href: '/dashboard', Icon: LineChart, keywords: 'แดชบอร์ด การเงิน สรุป dashboard', featured: true },
+      { id: 'pos_fees', nameTh: 'รับชำระค่าเทอม', nameEn: 'Tuition POS', href: '/pos/fees', Icon: CreditCard, keywords: 'ค่าเทอม ใบเสร็จ ชำระเงิน fees' },
+      { id: 'admin_fees', nameTh: 'ผ่อนชำระ / ค่าปรับ', nameEn: 'Installments', href: '/admin/fees', Icon: CreditCard, keywords: 'ผ่อนชำระ ค่าปรับ installments' },
+      { id: 'admin_reports', nameTh: 'รายงานการเงิน', nameEn: 'Reports', href: '/admin/reports', Icon: FileText, keywords: 'รายงาน บัญชี reports' },
+      { id: 'subsidy_free15y', nameTh: 'เรียนฟรี 15 ปี', nameEn: '15Y Subsidy', href: '/admin/subsidy/free15y', Icon: HandCoins, keywords: 'อร11 เงินอุดหนุน เรียนฟรี subsidy' },
+    ],
+  },
+  {
+    id: 'coop',
+    titleTh: 'ร้านสหกรณ์และกระเป๋าเงิน',
+    titleEn: 'Co-op Store & Wallet',
+    shortTh: 'สหกรณ์',
+    shortEn: 'Co-op',
+    dotColor: 'bg-[#B45309]',
+    tileBg: 'bg-[#B45309]/[0.09] text-[#B45309]',
+    tileFeaturedBg: 'bg-[#B45309] text-white',
+    tools: [
+      { id: 'pos_shop', nameTh: 'POS สหกรณ์', nameEn: 'Co-op POS', href: '/pos/shop', Icon: ShoppingCart, keywords: 'ร้านค้า สหกรณ์ ขายของ pos shop', featured: true },
+      { id: 'admin_products', nameTh: 'คลังสินค้า', nameEn: 'Inventory', href: '/admin/products', Icon: ShoppingBag, keywords: 'สินค้า สต็อก products' },
+      { id: 'pos_wallet_topup', nameTh: 'เติม Wallet', nameEn: 'Top-up', href: '/pos/wallet/topup', Icon: Wallet, keywords: 'เติมเงิน wallet topup' },
+      { id: 'admin_wallet_students', nameTh: 'Wallet นักเรียน', nameEn: 'Wallets', href: '/admin/wallet/students', Icon: Users, keywords: 'กระเป๋าเงิน นักเรียน wallet' },
+    ],
+  },
+  {
+    id: 'pr',
+    titleTh: 'ประชาสัมพันธ์และสื่อ',
+    titleEn: 'PR & Communications',
+    shortTh: 'ประชาสัมพันธ์',
+    shortEn: 'PR & Media',
+    dotColor: 'bg-[#475569]',
+    tileBg: 'bg-[#475569]/[0.09] text-[#334155]',
+    tileFeaturedBg: 'bg-[#334155] text-white',
+    tools: [
+      { id: 'parent_communications', nameTh: 'สื่อสารผู้ปกครอง', nameEn: 'Parent Comms', href: '/admin/communications', Icon: MessageCircle, keywords: 'สื่อสาร ผู้ปกครอง แชท comms', featured: true },
+      { id: 'admin_notifications', nameTh: 'ส่งแจ้งเตือน', nameEn: 'Notifications', href: '/admin/notifications', Icon: Bell, keywords: 'แจ้งเตือน push notification' },
+      { id: 'admin_website', nameTh: 'เว็บไซต์โรงเรียน', nameEn: 'Website CMS', href: '/admin/website', Icon: Globe, keywords: 'เว็บไซต์ ข่าวสาร website' },
+      { id: 'admin_forms', nameTh: 'แบบฟอร์ม', nameEn: 'Forms', href: '/admin/forms', Icon: FileText, keywords: 'ฟอร์ม แบบสอบถาม forms' },
+      { id: 'post_assistant', nameTh: 'Post Assistant', nameEn: 'Post Studio', href: '/post-assistant', Icon: MessageSquare, keywords: 'โพสต์ facebook ig social' },
+      { id: 'audio_remote', nameTh: 'กระจายเสียง', nameEn: 'Audio PA', href: '/audio-remote', Icon: Radio, keywords: 'เสียงตามสาย ออด ประกาศ audio' },
+      { id: 'admin_signage', nameTh: 'จอทีวี Signage', nameEn: 'Signage TV', href: '/admin/signage', Icon: Tv, keywords: 'ทีวี จอ signage' },
+      { id: 'room_booking', nameTh: 'จองห้องประชุม', nameEn: 'Room Booking', href: '/admin/room-booking', Icon: CalendarDays, keywords: 'จองห้อง ประชุม room booking' },
+      { id: 'qr_generator', nameTh: 'สร้าง QR', nameEn: 'QR Code', href: '/qr-generator', Icon: QrCode, keywords: 'qr code สร้างคิวอาร์' },
+    ],
+  },
+];
 
 export default function HomeLaunchpad() {
   const { user, appUser, role, isLoading } = useAuth();
   const { language, dict } = useLanguage();
+  const isTh = language === 'th';
+  const prefersReducedMotion = useReducedMotion();
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedDeptId, setSelectedDeptId] = useState<string>('all');
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === '/' &&
+        document.activeElement?.tagName !== 'INPUT' &&
+        document.activeElement?.tagName !== 'TEXTAREA' &&
+        document.activeElement?.tagName !== 'SELECT'
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const adminEmails = ['admin@somkidvittaya.ac.th', 'peerawat@somkidvittaya.ac.th', 'media@somkidvittaya.ac.th'];
+  const isAdmin =
+    appUser?.role === 'admin' ||
+    role === 'admin' ||
+    (user?.email ? adminEmails.includes(user.email.toLowerCase()) : false);
+  const assignedFeatures = appUser?.assigned_features || [];
+  const showAll = isAdmin && assignedFeatures.length === 0;
+
+  const accessibleDepartments = useMemo(
+    () =>
+      DEPARTMENTS.map((dept) => ({
+        ...dept,
+        tools: dept.tools.filter(
+          (tool) =>
+            isAdmin ||
+            showAll ||
+            assignedFeatures.includes(tool.id) ||
+            (role === 'executive' && tool.id === 'admin_leave')
+        ),
+      })).filter((dept) => dept.tools.length > 0),
+    [isAdmin, showAll, assignedFeatures, role]
+  );
 
   if (isLoading || (!appUser && user)) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-10 h-10 border-4 border-primary/20 border-t-primary rounded-full animate-spin"></div>
-          <p className="text-foreground/50 text-sm font-medium">{dict.common.loading}</p>
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-8 h-8 border-2 border-[#1F1B16]/15 border-t-[#7B1C3E] rounded-full animate-spin" />
+          <p className="text-[#7B7266] text-sm">{dict.common.loading}</p>
         </div>
       </div>
     );
   }
-  
-  // All possible departments and tools with dynamic translations
-  const allDepartments = [
-    {
-      title: dict.nav.financeAccounting,
-      icon: <Wallet className="w-5 h-5 text-emerald-500" />,
-      color: "border-emerald-500/20 bg-emerald-500/5",
-      tools: [
-        { id: "dashboard", name: dict.nav.dashboard, href: "/dashboard", icon: <LineChart className="w-6 h-6" />, color: "bg-emerald-500 text-white" },
-        { id: "pos_fees", name: dict.nav.posFees, href: "/pos/fees", icon: <CreditCard className="w-6 h-6" />, color: "bg-emerald-500/20 text-emerald-600" },
-        { id: "admin_fees", name: language === 'th' ? "ผ่อนชำระ 5 เดือน & ค่าปรับ" : "5M Installments & Waivers", href: "/admin/fees", icon: <CreditCard className="w-6 h-6" />, color: "bg-rose-500/20 text-rose-600" },
-        { id: "admin_reports", name: dict.nav.adminReports, href: "/admin/reports", icon: <FileText className="w-6 h-6" />, color: "bg-emerald-500/20 text-emerald-600" },
-        { id: "subsidy_free15y", name: language === 'th' ? "เรียนฟรี 15 ปี (อร.11)" : "15Y Free Subsidy", href: "/admin/subsidy/free15y", icon: <HandCoins className="w-6 h-6" />, color: "bg-teal-500/20 text-teal-600" }
-      ]
-    },
-    {
-      title: dict.nav.coopStore,
-      icon: <ShoppingBag className="w-5 h-5 text-blue-500" />,
-      color: "border-blue-500/20 bg-blue-500/5",
-      tools: [
-        { id: "pos_shop", name: dict.nav.posShop, href: "/pos/shop", icon: <ShoppingCart className="w-6 h-6" />, color: "bg-blue-500 text-white" },
-        { id: "admin_products", name: dict.nav.adminProducts, href: "/admin/products", icon: <ShoppingBag className="w-6 h-6" />, color: "bg-blue-500/20 text-blue-600" },
-        { id: "pos_wallet_topup", name: dict.nav.posWalletTopup, href: "/pos/wallet/topup", icon: <Wallet className="w-6 h-6" />, color: "bg-blue-500/20 text-blue-600" },
-        { id: "admin_wallet_students", name: dict.nav.adminWalletStudents, href: "/admin/wallet/students", icon: <Users className="w-6 h-6" />, color: "bg-blue-500/20 text-blue-600" }
-      ]
-    },
-    {
-      title: dict.nav.registrar,
-      icon: <FileText className="w-5 h-5 text-indigo-500" />,
-      color: "border-indigo-500/20 bg-indigo-500/5",
-      tools: [
-        { id: "admin_students", name: dict.nav.adminStudents, href: "/admin/students", icon: <Users className="w-6 h-6" />, color: "bg-indigo-500 text-white" },
-        { id: "student_attendance", name: language === 'th' ? "เช็กชื่อ & ใบลา 360°" : "Attendance & Leave", href: "/admin/students/attendance", icon: <UserCheck className="w-6 h-6" />, color: "bg-indigo-500/20 text-indigo-600" },
-        { id: "pickup_dismissal", name: language === 'th' ? "จุดรับ-ส่งเด็ก (QR)" : "Smart Pickup", href: "/admin/safety/pickup", icon: <QrCode className="w-6 h-6" />, color: "bg-[#7B1C3E] text-white" },
-        { id: "pastoral_care", name: language === 'th' ? "ดูแลนักเรียน (SDQ)" : "Pastoral Care", href: "/pastoral", icon: <HeartHandshake className="w-6 h-6" />, color: "bg-rose-500/20 text-rose-600" },
-        { id: "student_nutrition", name: language === 'th' ? "โรงครัวภายใน & โภชนาการ" : "Kitchen & Nutrition", href: "/admin/students/nutrition", icon: <Apple className="w-6 h-6" />, color: "bg-emerald-500/20 text-emerald-600" },
-        { id: "van_safety", name: language === 'th' ? "รถตู้รับ-ส่ง" : "Van Safety", href: "/admin/safety/van", icon: <Bus className="w-6 h-6" />, color: "bg-amber-500/20 text-amber-600" },
-        { id: "school_infirmary", name: language === 'th' ? "ห้องพยาบาล" : "Infirmary", href: "/admin/health/infirmary", icon: <Stethoscope className="w-6 h-6" />, color: "bg-red-500/20 text-red-600" }
-      ]
-    },
-    {
-      title: dict.nav.hrAdmin,
-      icon: <Users className="w-5 h-5 text-purple-500" />,
-      color: "border-purple-500/20 bg-purple-500/5",
-      tools: [
-        { id: "admin_users", name: dict.nav.adminUsers, href: "/admin/users", icon: <Users className="w-6 h-6" />, color: "bg-purple-500/20 text-purple-600" },
-        { id: "admin_attendance", name: dict.nav.adminAttendance, href: "/admin/attendance", icon: <Clock className="w-6 h-6" />, color: "bg-purple-500/20 text-purple-600" },
-        { id: "admin_leave", name: language === 'th' ? "แดชบอร์ดลา / ไปราชการ" : "Leave & Duty Dashboard", href: "/admin/leave", icon: <CalendarPlus className="w-6 h-6" />, color: "bg-rose-500/20 text-rose-600" },
-        { id: "admin_kpi", name: dict.nav.adminKpi, href: "/admin/kpi", icon: <Award className="w-6 h-6" />, color: "bg-[#7B1C3E] text-white" },
-        { id: "esar_governance", name: language === 'th' ? "รายงาน e-SAR & ใบอนุญาต" : "e-SAR & Governance", href: "/admin/governance", icon: <ShieldCheck className="w-6 h-6" />, color: "bg-indigo-500/20 text-indigo-600" }
-      ]
-    },
-    {
-      title: dict.nav.pr,
-      icon: <Megaphone className="w-5 h-5 text-rose-500" />,
-      color: "border-rose-500/20 bg-rose-500/5",
-      tools: [
-        { id: "parent_communications", name: language === 'th' ? "ศูนย์สื่อสารผู้ปกครอง" : "Parent Comms", href: "/admin/communications", icon: <MessageCircle className="w-6 h-6" />, color: "bg-[#7B1C3E] text-white" },
-        { id: "parents_portal_preview", name: language === 'th' ? "Parents Portal PWA" : "Parents Portal PWA", href: "/parents", icon: <Smartphone className="w-6 h-6" />, color: "bg-amber-500 text-white" },
-        { id: "admin_notifications", name: language === 'th' ? "ระบบแจ้งเตือน AI" : "AI Notifications", href: "/admin/notifications", icon: <Bell className="w-6 h-6" />, color: "bg-rose-500/20 text-rose-600" },
-        { id: "admin_website", name: dict.nav.adminWebsite, href: "/admin/website", icon: <Globe className="w-6 h-6" />, color: "bg-rose-500/20 text-rose-600" },
-        { id: "admin_forms", name: dict.nav.adminForms, href: "/admin/forms", icon: <FileText className="w-6 h-6" />, color: "bg-[#7B1C3E]/20 text-[#7B1C3E]" },
-        { id: "post_assistant", name: dict.nav.postAssistant, href: "/post-assistant", icon: <MessageSquare className="w-6 h-6" />, color: "bg-rose-500/20 text-rose-600" },
-        { id: "audio_remote", name: dict.nav.audioRemote, href: "/audio-remote", icon: <Radio className="w-6 h-6" />, color: "bg-rose-500 text-white" },
-        { id: "admin_signage", name: language === 'th' ? "จอประชาสัมพันธ์ทีวี (Signage)" : "Digital Signage TV", href: "/admin/signage", icon: <Tv className="w-6 h-6" />, color: "bg-blue-600 text-white" },
-        { id: "room_booking", name: language === 'th' ? "ระบบจองห้อง & จอหน้าห้อง" : "Smart Room Booking", href: "/admin/room-booking", icon: <CalendarDays className="w-6 h-6" />, color: "bg-[#091b30] text-[#dfce91]" },
-        { id: "qr_generator", name: dict.nav.qrGenerator, href: "/qr-generator", icon: <QrCode className="w-6 h-6" />, color: "bg-rose-500 text-white" }
-      ]
-    },
-    {
-      title: language === 'th' ? "งานวิชาการและงานวัดผล" : "Academic & Measurement",
-      icon: <GraduationCap className="w-5 h-5 text-indigo-500" />,
-      color: "border-indigo-500/20 bg-indigo-500/5",
-      tools: [
-        { id: "academic_hub", name: language === 'th' ? "ศูนย์รวมวิชาการ" : "Academic Hub", href: "/academic", icon: <GraduationCap className="w-6 h-6" />, color: "bg-indigo-500 text-white" },
-        { id: "academic_gradebook", name: language === 'th' ? "Smart Gradebook (ปพ.5)" : "Gradebook (P.P.5)", href: "/academic/gradebook", icon: <BookOpen className="w-6 h-6" />, color: "bg-emerald-500/20 text-emerald-600" },
-        { id: "academic_early_years", name: language === 'th' ? "ปฐมวัย & กิจวัตรรายวัน" : "Early Years & Care", href: "/academic/early-years", icon: <Baby className="w-6 h-6" />, color: "bg-pink-500/20 text-pink-600" },
-        { id: "academic_assignments", name: language === 'th' ? "การบ้าน & ชิ้นงาน" : "Assignments", href: "/academic/assignments", icon: <ClipboardList className="w-6 h-6" />, color: "bg-blue-500/20 text-blue-600" },
-        { id: "academic_exams", name: language === 'th' ? "คลังข้อสอบ & ตรวจ OMR" : "Exams & OMR", href: "/academic/exams", icon: <CheckSquare className="w-6 h-6" />, color: "bg-amber-500/20 text-amber-600" },
-        { id: "academic_timetable", name: language === 'th' ? "ตารางสอน & จัดสอนแทน" : "Timetable", href: "/academic/timetable", icon: <CalendarDays className="w-6 h-6" />, color: "bg-sky-500/20 text-sky-600" },
-        { id: "academic_documents", name: language === 'th' ? "เอกสาร ปพ.1-3 & ปพ.6" : "Statutory Docs (PP.1-6)", href: "/academic/documents", icon: <ScrollText className="w-6 h-6" />, color: "bg-teal-500/20 text-teal-600" },
-        { id: "academic_opec", name: language === 'th' ? "ส่งออก REGIS (สช.)" : "OPEC REGIS Export", href: "/academic/opec", icon: <FileCheck2 className="w-6 h-6" />, color: "bg-purple-500/20 text-purple-600" },
-        { id: "calendar", name: language === 'th' ? "ปฏิทินปฏิบัติงาน & เวรครู" : "Operational Calendar", href: "/calendar", icon: <CalendarDays className="w-6 h-6" />, color: "bg-indigo-500/20 text-indigo-600" },
-        { id: "admin_academic", name: language === 'th' ? "ตั้งค่าหลักสูตร" : "Academic Setup", href: "/admin/academic", icon: <Settings className="w-6 h-6" />, color: "bg-slate-500/20 text-slate-600" }
-      ]
-    }
-  ];
 
-  const adminEmails = ['admin@somkidvittaya.ac.th', 'peerawat@somkidvittaya.ac.th', 'media@somkidvittaya.ac.th'];
-  const isAdmin = appUser?.role === 'admin' || role === 'admin' || (user?.email ? adminEmails.includes(user.email.toLowerCase()) : false);
-  const assignedFeatures = appUser?.assigned_features || [];
-  const showAll = isAdmin && assignedFeatures.length === 0;
+  const normalizedQuery = searchQuery.trim().toLowerCase();
 
-  const filteredDepartments = allDepartments.map(dept => {
-    return {
-      ...dept,
-      tools: dept.tools.filter(tool =>
-        isAdmin ||
-        showAll ||
-        assignedFeatures.includes(tool.id) ||
-        (role === 'executive' && tool.id === 'admin_leave')
-      )
-    };
-  }).filter(dept => dept.tools.length > 0);
+  const visibleDepartments = accessibleDepartments
+    .filter((dept) => selectedDeptId === 'all' || dept.id === selectedDeptId)
+    .map((dept) => {
+      if (!normalizedQuery) return dept;
+      return {
+        ...dept,
+        tools: dept.tools.filter(
+          (tool) =>
+            tool.nameTh.toLowerCase().includes(normalizedQuery) ||
+            tool.nameEn.toLowerCase().includes(normalizedQuery) ||
+            tool.keywords.toLowerCase().includes(normalizedQuery) ||
+            dept.titleTh.toLowerCase().includes(normalizedQuery) ||
+            dept.titleEn.toLowerCase().includes(normalizedQuery)
+        ),
+      };
+    })
+    .filter((dept) => dept.tools.length > 0);
+
+  const totalVisibleTools = visibleDepartments.reduce((acc, d) => acc + d.tools.length, 0);
 
   let displayName = appUser?.full_name;
   if (!displayName) {
     if (user?.email?.toLowerCase() === 'admin@somkidvittaya.ac.th') displayName = 'Workspace Admin';
-    else if (user?.email?.toLowerCase() === 'peerawat@somkidvittaya.ac.th') displayName = 'peerawat';
-    else if (user?.email?.toLowerCase() === 'media@somkidvittaya.ac.th') displayName = 'media';
-    else displayName = user?.email ? user.email.split('@')[0] : 'ผู้ใช้งาน';
+    else if (user?.email?.toLowerCase() === 'peerawat@somkidvittaya.ac.th') displayName = 'Peerawat';
+    else if (user?.email?.toLowerCase() === 'media@somkidvittaya.ac.th') displayName = 'Media';
+    else displayName = user?.email ? user.email.split('@')[0] : isTh ? 'ผู้ใช้งาน' : 'Staff';
   }
 
-  const userRole = isAdmin ? 'admin' : (appUser?.role || role);
+  const userRole = isAdmin ? 'admin' : appUser?.role || role;
   const roleBadge = getRoleConfig(userRole);
+  const roleLabel = isTh ? roleBadge.labelTh : roleBadge.labelEn;
 
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    show: {
-      opacity: 1,
-      transition: { staggerChildren: 0.1 }
-    }
-  };
+  const todayLabel = new Intl.DateTimeFormat(isTh ? 'th-TH' : 'en-US', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date());
 
-  const itemVariants = {
-    hidden: { opacity: 0, y: 20 },
-    show: { opacity: 1, y: 0 }
-  };
+  const canAccessKpi =
+    isAdmin || showAll || assignedFeatures.includes('admin_kpi');
+  const canAccessCalendar =
+    isAdmin || showAll || assignedFeatures.includes('calendar');
 
   return (
-    <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-8 font-sans">
-      
-      {/* Header & Quick Actions */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-surface backdrop-blur-xl p-6 rounded-3xl shadow-lg border border-white/60">
-        <div>
-          <div className="flex items-center gap-3 mb-1 flex-wrap">
-            <h1 className="text-3xl font-extrabold tracking-tight text-primary">
-              {language === 'th' ? `สวัสดี, ${displayName}` : `Welcome, ${displayName}`}
-            </h1>
-            <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold border shadow-sm ${roleBadge.badgeClass}`}>
-              {language === 'th' ? roleBadge.fullLabel : `${roleBadge.labelEn} (${roleBadge.labelTh})`}
-            </span>
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 font-sans text-[#1F1B16]">
+      {/* Super App Command Deck: Context + Daily Quick Shortcuts */}
+      <section className="bg-white rounded-2xl border border-[#1F1B16]/10 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
+        {/* Top Context Strip */}
+        <div className="px-5 py-4 sm:px-6 border-b border-[#1F1B16]/8 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#7B1C3E] text-white flex items-center justify-center font-semibold text-base shrink-0">
+              {displayName.charAt(0).toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-base sm:text-lg font-semibold text-[#1F1B16] truncate">
+                  {displayName}
+                </h1>
+                <span className="text-xs px-2 py-0.5 rounded-md bg-[#F5F4F2] text-[#5E554A] border border-[#1F1B16]/8 font-medium">
+                  {roleLabel}
+                </span>
+              </div>
+              <p className="text-xs text-[#7B7266] tabular-nums">{todayLabel}</p>
+            </div>
           </div>
-          <p className="text-foreground/60 font-medium">
-            {dict.home.launchpadSubtitle}
-          </p>
-        </div>
-        
-        {/* Quick Actions / Standalone */}
-        <div className="flex flex-wrap gap-3">
-          <Link href="/parents">
-            <motion.div 
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
-              className="flex items-center gap-3 bg-gradient-to-r from-amber-500 to-amber-600 text-white px-5 py-3.5 rounded-2xl shadow-md hover:shadow-lg transition-all"
-            >
-              <div className="p-2 bg-white/20 rounded-xl">
-                <Smartphone className="w-5 h-5" />
-              </div>
-              <div className="text-left">
-                <span className="font-bold text-sm block leading-tight">Parents Portal PWA</span>
-                <span className="text-[10px] text-amber-100 block">parents.portal.somkidvittaya.ac.th</span>
-              </div>
-            </motion.div>
-          </Link>
-          <Link href="/leave">
-            <motion.div 
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
-              className="flex items-center gap-3 bg-gradient-to-r from-[#7B1C3E] to-[#9B2C4E] text-white px-5 py-3.5 rounded-2xl shadow-md hover:shadow-lg transition-all"
-            >
-              <div className="p-2 bg-white/20 rounded-xl">
-                <CalendarPlus className="w-5 h-5" />
-              </div>
-              <span className="font-bold text-sm md:text-base">
-                {language === 'th' ? 'แจ้งลา / ไปราชการ' : 'Leave & Duty'}
-              </span>
-            </motion.div>
-          </Link>
-          <Link href="/attendance">
-            <motion.div 
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
-              className="flex items-center gap-3 bg-gradient-to-r from-primary to-primary/80 text-white px-5 py-3.5 rounded-2xl shadow-md hover:shadow-lg transition-all"
-            >
-              <div className="p-2 bg-white/20 rounded-xl">
-                <Clock className="w-5 h-5" />
-              </div>
-              <span className="font-bold text-sm md:text-base">{dict.nav.adminAttendance}</span>
-            </motion.div>
-          </Link>
-        </div>
-      </div>
 
-      {/* Departments Grid */}
-      {filteredDepartments.length === 0 ? (
-        <div className="bg-surface backdrop-blur-xl rounded-3xl p-12 text-center border border-white/60">
-          <Settings className="w-16 h-16 text-foreground/20 mx-auto mb-4" />
-          <h2 className="text-xl font-bold text-foreground/60 mb-2">
-            {language === 'th' ? 'ยังไม่มีโมดูลที่ได้รับมอบหมาย' : 'No assigned modules found'}
+          {/* Inline Search inside Super App Header */}
+          <div className="relative sm:w-64 shrink-0">
+            <Search
+              className="w-4 h-4 text-[#7B7266] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <input
+              ref={searchInputRef}
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={isTh ? 'ค้นหาบริการ...' : 'Search services...'}
+              aria-label={isTh ? 'ค้นหาบริการ' : 'Search services'}
+              className="w-full h-10 pl-9 pr-9 rounded-[10px] bg-[#F5F4F2]/80 focus:bg-white border border-[#1F1B16]/10 text-sm text-[#1F1B16] placeholder:text-[#7B7266] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#7B1C3E] transition-colors"
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label={isTh ? 'ล้างคำค้นหา' : 'Clear search'}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-[6px] text-[#7B7266] hover:text-[#1F1B16]"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            ) : (
+              <kbd className="hidden sm:inline-flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 h-5 rounded-[4px] border border-[#1F1B16]/12 bg-white text-[11px] font-medium text-[#7B7266] pointer-events-none">
+                /
+              </kbd>
+            )}
+          </div>
+        </div>
+
+        {/* Daily Super-App Quick Actions Row */}
+        <div className="p-4 sm:p-5 grid grid-cols-2 lg:grid-cols-4 gap-3 bg-[#FAF9F7]">
+          {/* 1. Primary Action: Attendance */}
+          <Link
+            href="/attendance"
+            className="group p-3.5 rounded-xl bg-[#7B1C3E] hover:bg-[#651632] text-white flex items-center gap-3 shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition-colors duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7B1C3E]"
+          >
+            <div className="w-11 h-11 rounded-[10px] bg-white/15 flex items-center justify-center shrink-0">
+              <Clock className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold leading-tight truncate">
+                {isTh ? 'ลงเวลาทำงาน' : 'Attendance'}
+              </div>
+              <div className="text-[11px] text-white/75 truncate mt-0.5">
+                {isTh ? 'เข้า-ออกงาน & อันดับ' : 'Punch & Rank'}
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-white/60 shrink-0 hidden sm:block" aria-hidden="true" />
+          </Link>
+
+          {/* 2. Secondary Action: Leave */}
+          <Link
+            href="/leave"
+            className="group p-3.5 rounded-xl bg-white hover:bg-[#F5F4F2] border border-[#1F1B16]/10 text-[#1F1B16] flex items-center gap-3 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7B1C3E]"
+          >
+            <div className="w-11 h-11 rounded-[10px] bg-[#1B3A6B]/[0.1] text-[#1B3A6B] flex items-center justify-center shrink-0">
+              <CalendarPlus className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold leading-tight truncate">
+                {isTh ? 'แจ้งลา / ไปราชการ' : 'Leave & Duty'}
+              </div>
+              <div className="text-[11px] text-[#7B7266] truncate mt-0.5">
+                {isTh ? 'ส่งใบลาและติดตามผล' : 'Submit & track'}
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#7B7266]/60 shrink-0 hidden sm:block" aria-hidden="true" />
+          </Link>
+
+          {/* 3. Quick Shortcut: KPI */}
+          {canAccessKpi && (
+            <Link
+              href="/admin/kpi"
+              className="group p-3.5 rounded-xl bg-white hover:bg-[#F5F4F2] border border-[#1F1B16]/10 text-[#1F1B16] flex items-center gap-3 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7B1C3E]"
+            >
+              <div className="w-11 h-11 rounded-[10px] bg-[#B45309]/[0.1] text-[#B45309] flex items-center justify-center shrink-0">
+                <Award className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold leading-tight truncate">
+                  {isTh ? 'ประเมิน KPI' : 'Staff KPI'}
+                </div>
+                <div className="text-[11px] text-[#7B7266] truncate mt-0.5">
+                  {isTh ? 'ตนเอง / กรรมการ / 360°' : 'Self & 360° Peer'}
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-[#7B7266]/60 shrink-0 hidden sm:block" aria-hidden="true" />
+            </Link>
+          )}
+
+          {/* 4. Quick Shortcut: Calendar */}
+          {canAccessCalendar && (
+            <Link
+              href="/calendar"
+              className="group p-3.5 rounded-xl bg-white hover:bg-[#F5F4F2] border border-[#1F1B16]/10 text-[#1F1B16] flex items-center gap-3 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7B1C3E]"
+            >
+              <div className="w-11 h-11 rounded-[10px] bg-[#15803D]/[0.1] text-[#15803D] flex items-center justify-center shrink-0">
+                <CalendarDays className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold leading-tight truncate">
+                  {isTh ? 'ปฏิทิน & เวรครู' : 'Calendar'}
+                </div>
+                <div className="text-[11px] text-[#7B7266] truncate mt-0.5">
+                  {isTh ? 'ตารางกิจกรรมโรงเรียน' : 'Events & duty'}
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-[#7B7266]/60 shrink-0 hidden sm:block" aria-hidden="true" />
+            </Link>
+          )}
+        </div>
+      </section>
+
+      {/* Department Filter Tabs */}
+      {accessibleDepartments.length > 0 && (
+        <div
+          role="tablist"
+          aria-label={isTh ? 'ฝ่ายงาน' : 'Departments'}
+          className="flex items-center gap-2 overflow-x-auto pb-1 snap-x snap-mandatory [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectedDeptId === 'all'}
+            onClick={() => setSelectedDeptId('all')}
+            className={`snap-start shrink-0 h-9 px-3.5 rounded-xl text-xs sm:text-sm font-medium border transition-colors duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7B1C3E] cursor-pointer ${
+              selectedDeptId === 'all'
+                ? 'bg-[#1F1B16] text-white border-[#1F1B16]'
+                : 'bg-white text-[#5E554A] border-[#1F1B16]/10 hover:text-[#1F1B16] hover:border-[#1F1B16]/20'
+            }`}
+          >
+            {isTh ? 'ทั้งหมด' : 'All'}
+          </button>
+
+          {accessibleDepartments.map((dept) => {
+            const active = selectedDeptId === dept.id;
+            return (
+              <button
+                key={dept.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSelectedDeptId(dept.id)}
+                className={`snap-start shrink-0 h-9 px-3.5 rounded-xl text-xs sm:text-sm font-medium border inline-flex items-center gap-2 transition-colors duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7B1C3E] cursor-pointer ${
+                  active
+                    ? 'bg-[#1F1B16] text-white border-[#1F1B16]'
+                    : 'bg-white text-[#5E554A] border-[#1F1B16]/10 hover:text-[#1F1B16] hover:border-[#1F1B16]/20'
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    active ? 'bg-white' : dept.dotColor
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>{isTh ? dept.shortTh : dept.shortEn}</span>
+                <span
+                  className={`text-xs tabular-nums ${
+                    active ? 'text-white/70' : 'text-[#7B7266]'
+                  }`}
+                >
+                  {dept.tools.length}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Super App Squircle Icon Grid by Department */}
+      {accessibleDepartments.length === 0 ? (
+        <div className="bg-white rounded-2xl p-12 text-center border border-[#1F1B16]/8">
+          <Settings
+            className="w-8 h-8 text-[#7B7266] mx-auto mb-3"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+          <h2 className="text-base font-medium text-[#1F1B16] mb-1">
+            {isTh ? 'ยังไม่มีโมดูลที่ได้รับสิทธิ์' : 'No modules assigned'}
           </h2>
-          <p className="text-foreground/40">
-            {language === 'th' ? 'กรุณาติดต่อผู้ดูแลระบบเพื่อกำหนดสิทธิ์การเข้าถึงฟีเจอร์ต่างๆ' : 'Please contact the administrator to configure access permissions'}
+          <p className="text-sm text-[#7B7266]">
+            {isTh
+              ? 'ติดต่อผู้ดูแลระบบเพื่อเปิดสิทธิ์การใช้งาน'
+              : 'Contact your administrator to request module access'}
           </p>
+        </div>
+      ) : visibleDepartments.length === 0 ? (
+        <div className="bg-white rounded-2xl p-10 text-center border border-[#1F1B16]/8 space-y-3">
+          <p className="text-sm font-medium text-[#1F1B16]">
+            {isTh
+              ? `ไม่พบบริการสำหรับ "${searchQuery}"`
+              : `No services matching "${searchQuery}"`}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery('');
+              setSelectedDeptId('all');
+            }}
+            className="h-9 px-3.5 rounded-[10px] bg-[#1F1B16] text-white text-xs font-medium hover:bg-[#1F1B16]/90 active:scale-[0.98] cursor-pointer"
+          >
+            {isTh ? 'แสดงทั้งหมด' : 'Show all'}
+          </button>
         </div>
       ) : (
-        <motion.div 
-          variants={containerVariants}
-          initial="hidden"
-          animate="show"
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
+        <motion.div
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+          className="space-y-5"
         >
-          {filteredDepartments.map((dept, idx) => (
-            <motion.div key={idx} variants={itemVariants} className={`rounded-3xl border ${dept.color} overflow-hidden backdrop-blur-md shadow-sm hover:shadow-md transition-shadow flex flex-col md:h-[320px]`}>
-              <div className="p-4 md:p-5 border-b border-foreground/5 flex items-center gap-3 bg-white/40 shrink-0">
-                {dept.icon}
-                <h2 className="font-bold text-lg text-foreground/80">{dept.title}</h2>
+          {normalizedQuery && (
+            <p className="text-xs text-[#7B7266] tabular-nums">
+              {isTh ? `พบ ${totalVisibleTools} บริการ` : `${totalVisibleTools} services`}
+            </p>
+          )}
+
+          {visibleDepartments.map((dept) => (
+            <section
+              key={dept.id}
+              className="bg-white rounded-2xl border border-[#1F1B16]/10 shadow-[0_1px_2px_rgba(0,0,0,0.03)] overflow-hidden"
+            >
+              <header className="px-5 py-3.5 border-b border-[#1F1B16]/8 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${dept.dotColor}`}
+                    aria-hidden="true"
+                  />
+                  <h2 className="text-sm sm:text-base font-semibold text-[#1F1B16] truncate">
+                    {isTh ? dept.titleTh : dept.titleEn}
+                  </h2>
+                </div>
+                <span className="text-xs text-[#7B7266] tabular-nums shrink-0">
+                  {dept.tools.length}
+                </span>
+              </header>
+
+              <div className="p-3 sm:p-4 grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2 sm:gap-3">
+                {dept.tools.map((tool) => {
+                  const Icon = tool.Icon;
+                  return (
+                    <Link
+                      key={tool.id}
+                      href={tool.href}
+                      className="group p-3 rounded-xl flex flex-col items-center text-center gap-2 hover:bg-[#FAF9F7] border border-transparent hover:border-[#1F1B16]/8 transition-colors duration-150 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7B1C3E]"
+                    >
+                      <div
+                        className={`w-12 h-12 rounded-[14px] flex items-center justify-center shrink-0 ${
+                          tool.featured ? dept.tileFeaturedBg : dept.tileBg
+                        }`}
+                      >
+                        <Icon className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+                      </div>
+                      <span className="text-xs font-medium text-[#1F1B16] group-hover:text-[#7B1C3E] transition-colors leading-snug line-clamp-2">
+                        {isTh ? tool.nameTh : tool.nameEn}
+                      </span>
+                    </Link>
+                  );
+                })}
               </div>
-              <div className="p-4 md:p-5 grid grid-cols-3 gap-4 md:gap-5 bg-white/20 flex-1 min-h-0 overflow-y-auto content-start">
-                {dept.tools.map((tool, i) => (
-                  <Link key={i} href={tool.href} className="group flex flex-col items-center text-center gap-2">
-                    <div className={`w-16 h-16 md:w-14 md:h-14 rounded-2xl flex items-center justify-center transition-all group-hover:scale-110 group-hover:shadow-md ${tool.color}`}>
-                      {tool.icon}
-                    </div>
-                    <span className="text-[11px] md:text-xs font-medium text-foreground/80 group-hover:text-primary transition-colors line-clamp-2 leading-tight">
-                      {tool.name}
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            </motion.div>
+            </section>
           ))}
         </motion.div>
       )}

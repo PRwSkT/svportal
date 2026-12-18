@@ -15,7 +15,14 @@ export async function POST(request: Request) {
       : 'main';
     const mediaMode = body?.mediaMode === 'video' ? 'video' : 'photo';
     const brief = body?.brief;
-    const imagesBase64: string[] = Array.isArray(body?.imagesBase64) ? body.imagesBase64.slice(0, 25) : [];
+    const rawImages: unknown[] = Array.isArray(body?.imagesBase64) ? body.imagesBase64.slice(0, 25) : [];
+    const imagesBase64 = rawImages.filter(
+      (s): s is string => typeof s === 'string' && s.length > 0 && s.length <= 250_000
+    );
+    const totalChars = imagesBase64.reduce((sum, s) => sum + s.length, 0);
+    if (totalChars > 4_500_000) {
+      return NextResponse.json({ error: 'Combined image payload too large' }, { status: 413 });
+    }
     const enableResearch = typeof body?.enableResearch === 'boolean' ? body.enableResearch : undefined;
     const draftId = isValidUuid(body?.draftId) ? body.draftId : null;
 

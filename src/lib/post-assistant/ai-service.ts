@@ -2,15 +2,22 @@ import {
   ANTI_AI_SLOP_PROMPT,
   BRAND_PROFILES,
   GRADE_RULES_PROMPT,
+  enforceBritishEnglish,
   normalizeChineseSchoolName,
   sanitizeBriefForAI,
+  stripTrailingHashtags,
   validateAndFixGradeNotation,
 } from './brand-glossary';
 import {
+  AIDesignRecommendation,
   AIGenerateResponse,
+  AIPhotoAdjustment,
   ActivityBrief,
   BrandId,
+  CoverCiTheme,
+  CoverGraphicStyle,
   CoverHeadline,
+  FbCollageLayout,
   HookArchetype,
   MediaMode,
   PostCategory,
@@ -20,7 +27,13 @@ import {
   WebsiteEditorialContent,
 } from './types';
 
-const POST_ASSISTANT_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'] as const;
+const CAPTION_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'] as const;
+const CURATION_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'] as const;
+type GeminiModelId = (typeof CAPTION_MODELS)[number] | (typeof CURATION_MODELS)[number];
+
+// In-memory 429 cooldown tracker so we never hammer a rate-limited model repeatedly
+const rateLimitedUntil = new Map<string, number>();
+const RATE_LIMIT_COOLDOWN_MS = 65 * 1000;
 
 const VALID_HOOK_ARCHETYPES: HookArchetype[] = [
   'micro_moment',
@@ -73,9 +86,9 @@ function extractAnswerText(data: GeminiCandidateEnvelope): string {
 
 function buildPayloadForModel(
   payload: Record<string, unknown>,
-  model: (typeof POST_ASSISTANT_MODELS)[number]
+  model: GeminiModelId
 ): Record<string, unknown> {
-  if (model !== 'gemini-3.5-flash-lite') return payload;
+  if (model !== 'gemini-3.5-flash-lite' && model !== 'gemini-3.1-flash-lite') return payload;
   const rawGenConfig = payload.generationConfig as Record<string, unknown> | undefined;
   if (!rawGenConfig || !('thinkingConfig' in rawGenConfig)) return payload;
   const restGenConfig = { ...rawGenConfig };
@@ -87,7 +100,7 @@ function buildPayloadForModel(
 }
 
 async function fetchSingleGeminiModel(params: {
-  model: (typeof POST_ASSISTANT_MODELS)[number];
+  model: GeminiModelId;
   payload: Record<string, unknown>;
   apiKey: string;
   signal: AbortSignal;
@@ -116,12 +129,29 @@ async function fetchSingleGeminiModel(params: {
     throw new Error(`${model}: non-JSON response (${res.status})`);
   }
 
-  if (res.status === 503 || res.status === 429) {
-    throw new Error(`${model} (${res.status}): ${parsedEnvelope?.error?.message || 'Service busy'}`);
+  if (res.status === 429) {
+    rateLimitedUntil.set(model, Date.now() + RATE_LIMIT_COOLDOWN_MS);
+    const err = new Error(`${model} (429): ${parsedEnvelope?.error?.message || 'Rate limit exceeded'}`) as Error & {
+      statusCode?: number;
+    };
+    err.statusCode = 429;
+    throw err;
+  }
+
+  if (res.status === 503) {
+    const err = new Error(`${model} (503): ${parsedEnvelope?.error?.message || 'Service busy'}`) as Error & {
+      statusCode?: number;
+    };
+    err.statusCode = 503;
+    throw err;
   }
 
   if (!res.ok || parsedEnvelope?.error) {
-    throw new Error(`${model} (${res.status}): ${parsedEnvelope?.error?.message || 'API error'}`);
+    const err = new Error(`${model} (${res.status}): ${parsedEnvelope?.error?.message || 'API error'}`) as Error & {
+      statusCode?: number;
+    };
+    err.statusCode = res.status;
+    throw err;
   }
 
   const answerText = extractAnswerText(parsedEnvelope);
@@ -134,101 +164,65 @@ async function fetchSingleGeminiModel(params: {
 }
 
 /**
- * Hedged parallel cascade:
- * - t=0ms: launch primary (gemini-3.8-flash)
- * - t=3500ms (or sooner if 3.8 fails): hedge launch fallback 1 (gemini-3.6-flash)
- * - t=7500ms (or sooner if both 3.8 & 3.6 fail): hedge launch emergency fallback (gemini-3.5-flash-lite)
- * First valid JSON wins immediately and aborts all remaining in-flight requests.
+ * Quota-safe sequential fallback cascade (NEVER fires parallel hedged requests):
+ * - Calls 1 model at a time so each user action consumes only 1 RPM instead of 3× RPM.
+ * - Automatically skips models currently in 65s 429 cooldown.
+ * - Falls back to the next model ONLY if the current model fails or times out.
  */
 async function callGeminiWithFallback(params: {
   payload: Record<string, unknown>;
+  models?: readonly GeminiModelId[];
   timeoutMs?: number;
   maxTotalMs?: number;
 }): Promise<{ json: JsonObject; modelUsed: string }> {
   const apiKey = getGeminiApiKey();
-  const maxTotalMs = params.maxTotalMs ?? 23500;
-  const hedgeDelaysMs = [0, 3500, 7500];
+  const modelList = params.models && params.models.length > 0 ? params.models : CAPTION_MODELS;
+  const maxTotalMs = params.maxTotalMs ?? 24000;
+  const startTime = Date.now();
+  const errors: string[] = [];
 
-  return await new Promise<{ json: JsonObject; modelUsed: string }>((resolve, reject) => {
-    let settled = false;
-    const totalModels = POST_ASSISTANT_MODELS.length;
-    const launched = new Array<boolean>(totalModels).fill(false);
-    const failed = new Array<boolean>(totalModels).fill(false);
-    const errors: string[] = [];
-    const controllers: AbortController[] = [];
-    const timers: Array<ReturnType<typeof setTimeout>> = [];
+  // Prefer models not currently in 429 cooldown, but still try all as last resort
+  const now = Date.now();
+  const ready = modelList.filter((m) => (rateLimitedUntil.get(m) || 0) <= now);
+  const cooling = modelList.filter((m) => (rateLimitedUntil.get(m) || 0) > now);
+  const orderedModels = ready.length > 0 ? [...ready, ...cooling] : [...modelList];
 
-    const cleanup = () => {
-      for (const t of timers) clearTimeout(t);
-      for (const c of controllers) {
-        try {
-          c.abort();
-        } catch {
-          // ignore
-        }
-      }
-    };
+  for (let i = 0; i < orderedModels.length; i++) {
+    const model = orderedModels[i];
+    const elapsed = Date.now() - startTime;
+    const remainingMs = maxTotalMs - elapsed;
+    if (remainingMs < 2500) break;
 
-    const overallTimer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      const lastErr = errors[errors.length - 1] || 'Gemini API timed out';
-      reject(new Error(lastErr));
-    }, maxTotalMs);
-    timers.push(overallTimer);
+    const perModelTimeout = Math.min(
+      params.timeoutMs ?? (i === 0 ? 18000 : 12000),
+      remainingMs
+    );
 
-    const launchModel = (idx: number) => {
-      if (settled || idx < 0 || idx >= totalModels || launched[idx]) return;
-      launched[idx] = true;
-
-      const model = POST_ASSISTANT_MODELS[idx];
-      const controller = new AbortController();
-      controllers.push(controller);
-
-      fetchSingleGeminiModel({
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), perModelTimeout);
+    try {
+      const result = await fetchSingleGeminiModel({
         model,
         payload: params.payload,
         apiKey,
         signal: controller.signal,
-      })
-        .then((result) => {
-          if (settled) return;
-          settled = true;
-          cleanup();
-          resolve(result);
-        })
-        .catch((err: unknown) => {
-          if (settled) return;
-          failed[idx] = true;
-          const msg = err instanceof Error ? err.message : `${model}: Request failed`;
-          errors.push(msg);
-
-          if (failed.every(Boolean)) {
-            settled = true;
-            cleanup();
-            reject(new Error(errors[errors.length - 1] || 'Gemini API unavailable'));
-            return;
-          }
-
-          // Immediately trigger next unlaunched model if all preceding models have failed
-          const nextIdx = launched.findIndex((wasLaunched) => !wasLaunched);
-          if (nextIdx !== -1 && failed.slice(0, nextIdx).every(Boolean)) {
-            launchModel(nextIdx);
-          }
-        });
-    };
-
-    // t=0 launch primary + schedule staggered hedges
-    launchModel(0);
-    for (let i = 1; i < totalModels; i++) {
-      const delay = hedgeDelaysMs[i] ?? i * 3500;
-      if (delay < maxTotalMs - 2000) {
-        const timer = setTimeout(() => launchModel(i), delay);
-        timers.push(timer);
+      });
+      clearTimeout(timer);
+      return result;
+    } catch (err: unknown) {
+      clearTimeout(timer);
+      const statusCode = (err as { statusCode?: number } | null)?.statusCode;
+      const msg = err instanceof Error ? err.message : `${model}: Request failed`;
+      errors.push(msg);
+      // Fail fast on non-retryable client/auth errors (400, 401, 403) so we don't waste fallback quota
+      if (statusCode === 400 || statusCode === 401 || statusCode === 403) {
+        throw err;
       }
+      console.warn(`[PostAssistant AI] ${model} failed, trying fallback:`, msg);
     }
-  });
+  }
+
+  throw new Error(errors[errors.length - 1] || 'Gemini API unavailable');
 }
 
 function shouldRunSearchGrounding(brief: ActivityBrief, forceEnable?: boolean): boolean {
@@ -254,15 +248,15 @@ async function runConditionalSearchGrounding(brief: ActivityBrief): Promise<stri
     `<activity_context>\n${queryText}\n</activity_context>`,
   ].join('\n');
 
-  const groundingOrder: Array<(typeof POST_ASSISTANT_MODELS)[number]> = [
+  const groundingOrder: readonly GeminiModelId[] = [
     'gemini-3.5-flash-lite',
-    'gemini-3.8-flash',
-    'gemini-3.6-flash',
+    'gemini-3.1-flash-lite',
   ];
   const totalDeadline = Date.now() + 3500;
 
   for (let i = 0; i < groundingOrder.length; i++) {
     const model = groundingOrder[i];
+    if ((rateLimitedUntil.get(model) || 0) > Date.now()) continue;
     const remainingMs = totalDeadline - Date.now();
     if (remainingMs < (i === 0 ? 1000 : 1500)) break;
 
@@ -292,6 +286,10 @@ async function runConditionalSearchGrounding(brief: ActivityBrief): Promise<stri
           signal: AbortSignal.timeout(remainingMs),
         }
       );
+      if (res.status === 429) {
+        rateLimitedUntil.set(model, Date.now() + RATE_LIMIT_COOLDOWN_MS);
+        continue;
+      }
       if (!res.ok) continue;
       const data = await res.json();
       const text = extractAnswerText(data);
@@ -330,7 +328,7 @@ function formatGoldExamplesContext(goldExamples: Array<Partial<SocialPostRecord>
 function buildMainPhotoSystemInstruction(): string {
   return `
 You are the Editorial & Brand Communications Director of Somkidvittaya School (Rayong, Thailand).
-Write like the communications team at a leading international/bilingual school (e.g., Bangkok Patana, Shrewsbury, UWCSEA, Harvard/Stanford IG voice).
+Write in British English (UK English) like the communications team at a leading British international school (e.g., Bangkok Patana, Shrewsbury, Harrow).
 
 ${GRADE_RULES_PROMPT}
 
@@ -338,18 +336,40 @@ ${ANTI_AI_SLOP_PROMPT}
 
 [PLATFORM-NATIVE & CULTURE-NATIVE STRATEGY]
 1. VISUAL-FIRST GROUNDING: First inspect the attached labeled images ([Image 0], [Image 1], ...). Extract 2-3 specific, concrete observed micro-moments (facial expressions, handcraft details, teacher mentoring moments, teamwork gestures) into "observed_micro_moments". Anchor your opening hook in what is visibly happening.
-2. NARRATIVE PHOTO SEQUENCING (B-M-E):
+2. NARRATIVE PHOTO SEQUENCING & CREATIVE DIRECTION (B-M-E):
    - Index 0 of "ordered_image_indices" MUST be the strongest emotional stopping cover photo (clear focus, expressive faces or compelling action, clean framing).
    - Indices 1-4 should establish context -> process -> collaboration/joy -> pride.
    - Keep ~80% of valid photos; ONLY exclude severely blurry, black, accidental floor shots, or near-identical duplicates.
-   - Provide "cover_focal_point" { x, y } in [0.0, 1.0] centered on the main subject/faces so cover cropping never decapitates anyone.
+   - Provide "design_recommendation" tailored to the photos' orientation, composition, and activity mood:
+     * "collage_layout": choose ONE of:
+       - "split_panorama_top" (wide hero scene, ceremony, group, or sports field with 4+ photos — spans 2 top tiles seamlessly)
+       - "editorial_2_3" (rich 5+ photo story with square hero + 3 landscape highlights)
+       - "hero_wide_top" (single wide landscape stage/group hero + 3 bottom squares)
+       - "tall_editorial_left" (strong vertical portrait hero — student close-up, award, solo performance + 3 right squares)
+       - "classic_square" (balanced 5-photo 1:1 grid)
+     * "cover_style": choose ONE of:
+       - "bottom_editorial" (when main subjects/faces are centred or span horizontally; gradient sits at bottom)
+       - "left_gradient" (when main subjects/faces are on the right side or there is breathing room on the left)
+       - "left_panel" (clean editorial split when subject is framed cleanly on the right)
+     * "ci_theme": choose ONE official school CI colour matching the activity mood:
+       - "navy" (#173D66: academic, STEM, classroom, campus life, formal)
+       - "maroon" (#6E0D22: sports, awards, celebrations, Thai culture, ceremonies)
+       - "black" (#000000: stage performance, evening event, dramatic spotlight, art exhibition)
+       - "cream" (#E6E6D7 with Navy #173D66 typography: bright daytime outdoor, kindergarten, art/craft, warm editorial)
+       - "white" (#FFFFFF with Navy #173D66 typography: crisp minimal gallery, exhibitions, clean academic showcases)
+     * "design_reason_th": 1 concise sentence in formal platform Thai explaining why this layout, cover style, and CI tone fit the photos.
+   - GRADIENT-SAFE SMART CROPPING & ALL-PHOTO AUTO-FRAMING ("cover_focal_point" & "photo_adjustments"):
+     * For the cover photo ("cover_focal_point" { x, y } in [0.0, 1.0]): locate the exact centre of key faces / primary subject so the crop NEVER decapitates anyone and NEVER places faces under the gradient overlay.
+     * For ALL kept photos ("photo_adjustments"): return { index, focal_x, focal_y, rotation_deg } for each image in "ordered_image_indices":
+       - "focal_x", "focal_y" in [0.0, 1.0]: exact centre of faces/main subject so square/3:2/4:5 crops always frame people cleanly.
+       - "rotation_deg": 0 if straight; -6 to +6 if horizon/wall is visibly tilted and needs straightening; or 90, -90, 180 ONLY if the photo is sideways/upside-down.
 3. HOOK ARCHETYPE SELECTION: Choose one archetype that differs from <recent_posts_avoid_repeating>:
    - micro_moment | parent_insight | paradigm_shift | process_over_product | curiosity_question | heritage_prestige
    Also generate 3 distinct "hook_alternatives" so PR staff can switch angles with 1 click.
-4. COVER HEADLINE (ENGLISH ONLY):
-   - "headline": UPPERCASE English, 2-5 punchy words (avoid generic "Activity", "Event", "Program").
-   - "subhead": Title Case English, 3-8 words capturing the educational soul.
-   - "detail": Short English date/location/level detail <= 40 chars (e.g. "Nov 26, 2026 · Prep School" or "Academic Skills · G.1–G.6").
+4. COVER HEADLINE (BRITISH ENGLISH ONLY — MUST MATCH CAPTIONS):
+   - "headline": UPPERCASE British English, 2-5 punchy words (avoid generic "Activity", "Event", "Program"). Any Thai event/proper name romanisation MUST match fb_en, ig_en, and website.title.en character-for-character.
+   - "subhead": Title Case British English, 3-8 words capturing the educational soul, using the same core terminology as fb_en/ig_en.
+   - "detail": Short British English date/location/level detail <= 40 chars (e.g. "26 Nov 2026 · Prep School" or "Academic Skills · G.1–G.6").
 5. FACEBOOK CAPTIONS (TH / EN / ZH — Parent Decision Engine):
    - "fb_th": 2-3 crisp paragraphs, warm & parent-centered, explain WHY this experience matters for child confidence/growth, <= 650 chars. NO contact footer, NO hashtags, NO "___" dividers.
    - "fb_en": Natural international-school copy, micro-moment hook + learning transformation + parent emotion + warm invitation, <= 650 chars. NO contact footer, NO hashtags.
@@ -422,9 +442,8 @@ function buildResponseSchema(brand: BrandId, mediaMode: MediaMode): Record<strin
           fb_zh: { type: 'STRING' },
           ig_en: { type: 'STRING' },
           hashtags: { type: 'ARRAY', items: { type: 'STRING' } },
-          signature_en: { type: 'STRING' },
         },
-        required: ['fb_th', 'fb_en', 'fb_zh', 'ig_en', 'hashtags', 'signature_en'],
+        required: ['fb_th', 'fb_en', 'fb_zh', 'ig_en', 'hashtags'],
       },
       website: {
         type: 'OBJECT',
@@ -489,7 +508,46 @@ function buildResponseSchema(brand: BrandId, mediaMode: MediaMode): Record<strin
         },
         required: ['headline', 'subhead', 'detail'],
       };
-      required.push('ordered_image_indices', 'cover_reason_th', 'cover_focal_point', 'cover_headline');
+      props.design_recommendation = {
+        type: 'OBJECT',
+        properties: {
+          collage_layout: {
+            type: 'STRING',
+            enum: ['split_panorama_top', 'editorial_2_3', 'hero_wide_top', 'tall_editorial_left', 'classic_square'],
+          },
+          cover_style: {
+            type: 'STRING',
+            enum: ['bottom_editorial', 'left_gradient', 'left_panel'],
+          },
+          ci_theme: {
+            type: 'STRING',
+            enum: ['navy', 'maroon', 'black', 'cream', 'white'],
+          },
+          design_reason_th: { type: 'STRING' },
+        },
+        required: ['collage_layout', 'cover_style', 'ci_theme', 'design_reason_th'],
+      };
+      props.photo_adjustments = {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            index: { type: 'INTEGER' },
+            focal_x: { type: 'NUMBER' },
+            focal_y: { type: 'NUMBER' },
+            rotation_deg: { type: 'NUMBER' },
+          },
+          required: ['index', 'focal_x', 'focal_y', 'rotation_deg'],
+        },
+      };
+      required.push(
+        'ordered_image_indices',
+        'cover_reason_th',
+        'cover_focal_point',
+        'cover_headline',
+        'design_recommendation',
+        'photo_adjustments'
+      );
     }
 
     return { type: 'OBJECT', properties: props, required };
@@ -550,9 +608,14 @@ function sanitizeAndFixAllFields(rawInput: JsonObject, brand: BrandId, mediaMode
 } {
   const raw = rawInput as Record<string, unknown>;
   const warnings: string[] = [];
-  const fix = (val: unknown, isZh = false): string => {
+  const fix = (val: unknown, isZh = false, opts?: { stripTags?: boolean }): string => {
     let str = typeof val === 'string' ? val.trim() : '';
-    if (isZh) str = normalizeChineseSchoolName(str);
+    if (opts?.stripTags) str = stripTrailingHashtags(str);
+    if (isZh) {
+      str = normalizeChineseSchoolName(str);
+    } else {
+      str = enforceBritishEnglish(str);
+    }
     const { fixedText, warnings: w } = validateAndFixGradeNotation(str);
     for (const item of w) {
       if (!warnings.includes(item)) warnings.push(item);
@@ -605,6 +668,7 @@ function sanitizeAndFixAllFields(rawInput: JsonObject, brand: BrandId, mediaMode
   let social: SocialCaptions;
   let website: WebsiteEditorialContent;
   let coverHeadline: CoverHeadline | null = null;
+  let designRecommendation: AIDesignRecommendation | null = null;
 
   if (brand === 'main') {
     const s = (raw?.social || {}) as Record<string, unknown>;
@@ -615,14 +679,14 @@ function sanitizeAndFixAllFields(rawInput: JsonObject, brand: BrandId, mediaMode
     const rawHeadline = (raw?.cover_headline || {}) as Record<string, unknown>;
 
     social = {
-      fb_th: fix(s.fb_th),
-      fb_en: fix(s.fb_en),
-      fb_zh: fix(s.fb_zh, true),
-      ig_en: fix(s.ig_en),
+      fb_th: fix(s.fb_th, false, { stripTags: true }),
+      fb_en: fix(s.fb_en, false, { stripTags: true }),
+      fb_zh: fix(s.fb_zh, true, { stripTags: true }),
+      ig_en: fix(s.ig_en, false, { stripTags: true }),
       hashtags: Array.isArray(s.hashtags)
         ? s.hashtags.map((t: unknown) => String(t || '').trim()).filter(Boolean)
         : ['#Somkidvittaya', '#SomkidvittayaSchool'],
-      signature_en: fix(s.signature_en) || 'Experience creates confidence.',
+      signature_en: '',
     };
 
     const cat: PostCategory = VALID_CATEGORIES.includes(w.category as PostCategory)
@@ -660,6 +724,35 @@ function sanitizeAndFixAllFields(rawInput: JsonObject, brand: BrandId, mediaMode
         detail: fix(rawHeadline.detail) || 'Somkidvittaya School, Rayong',
       };
     }
+
+    if (mediaMode === 'photo' && raw?.design_recommendation && typeof raw.design_recommendation === 'object') {
+      const dr = raw.design_recommendation as Record<string, unknown>;
+      const validLayouts: FbCollageLayout[] = [
+        'split_panorama_top',
+        'editorial_2_3',
+        'hero_wide_top',
+        'tall_editorial_left',
+        'classic_square',
+      ];
+      const validStyles: Array<Exclude<CoverGraphicStyle, 'classic_overlay'>> = [
+        'bottom_editorial',
+        'left_gradient',
+        'left_panel',
+      ];
+      const validThemes: CoverCiTheme[] = ['navy', 'maroon', 'black', 'cream', 'white'];
+      designRecommendation = {
+        collage_layout: validLayouts.includes(dr.collage_layout as FbCollageLayout)
+          ? (dr.collage_layout as FbCollageLayout)
+          : 'editorial_2_3',
+        cover_style: validStyles.includes(dr.cover_style as Exclude<CoverGraphicStyle, 'classic_overlay'>)
+          ? (dr.cover_style as Exclude<CoverGraphicStyle, 'classic_overlay'>)
+          : 'bottom_editorial',
+        ci_theme: validThemes.includes(dr.ci_theme as CoverCiTheme)
+          ? (dr.ci_theme as CoverCiTheme)
+          : 'navy',
+        design_reason_th: fix(dr.design_reason_th) || '',
+      };
+    }
   } else {
     const cat: PostCategory = VALID_CATEGORIES.includes(raw?.category as PostCategory)
       ? (raw.category as PostCategory)
@@ -686,6 +779,31 @@ function sanitizeAndFixAllFields(rawInput: JsonObject, brand: BrandId, mediaMode
   const rawQuality = (raw?.quality || {}) as Record<string, unknown>;
   const rawFocal = (raw?.cover_focal_point || {}) as Record<string, unknown>;
 
+  const photoAdjustments: AIPhotoAdjustment[] = [];
+  if (mediaMode === 'photo' && Array.isArray(raw?.photo_adjustments)) {
+    const seenAdj = new Set<number>();
+    for (const item of raw.photo_adjustments) {
+      const rec = (item || {}) as Record<string, unknown>;
+      const idx = Number(rec.index);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= imageCount || seenAdj.has(idx)) continue;
+      seenAdj.add(idx);
+      const rawRot = Number(rec.rotation_deg);
+      let rot = 0;
+      if (Number.isFinite(rawRot)) {
+        if (Math.abs(rawRot - 90) <= 5) rot = 90;
+        else if (Math.abs(rawRot + 90) <= 5) rot = -90;
+        else if (Math.abs(Math.abs(rawRot) - 180) <= 5) rot = 180;
+        else rot = Math.max(-10, Math.min(10, Number(rawRot.toFixed(1))));
+      }
+      photoAdjustments.push({
+        index: idx,
+        focal_x: clamp01(rec.focal_x, 0.5),
+        focal_y: clamp01(rec.focal_y, 0.45),
+        rotation_deg: rot,
+      });
+    }
+  }
+
   return {
     result: {
       observed_micro_moments: Array.isArray(raw?.observed_micro_moments)
@@ -699,7 +817,9 @@ function sanitizeAndFixAllFields(rawInput: JsonObject, brand: BrandId, mediaMode
         x: clamp01(rawFocal.x, 0.5),
         y: clamp01(rawFocal.y, 0.5),
       },
+      photo_adjustments: photoAdjustments,
       cover_headline: coverHeadline,
+      design_recommendation: designRecommendation,
       social,
       website,
       quality: {
@@ -807,6 +927,7 @@ export async function translateCaptionFromThai(params: {
   thaiText: string;
   websiteTitleTh?: string;
   websiteBodyTh?: string;
+  coverHeadline?: { headline?: string; subhead?: string; detail?: string };
 }): Promise<{
   en: string;
   zh: string;
@@ -821,18 +942,26 @@ export async function translateCaptionFromThai(params: {
   const cleanTh = sanitizeBriefForAI(params.thaiText || '').cleanText;
   const cleanWebTitle = sanitizeBriefForAI(params.websiteTitleTh || '').cleanText;
   const cleanWebBody = sanitizeBriefForAI(params.websiteBodyTh || '').cleanText;
+  const coverRef = [
+    params.coverHeadline?.headline?.trim(),
+    params.coverHeadline?.subhead?.trim(),
+    params.coverHeadline?.detail?.trim(),
+  ]
+    .filter(Boolean)
+    .join(' | ');
 
   const systemInstruction = `
 You are the Bilingual Editorial Director of Somkidvittaya School.
-Translate the edited Thai content faithfully into natural, premium English and culture-native Simplified Chinese (中文).
+Translate the edited Thai content faithfully into natural, premium British English (UK English) and culture-native Simplified Chinese (中文).
 
 ${GRADE_RULES_PROMPT}
 
 RULES:
 1. STRICT FIDELITY: Preserve all facts, dates, student groups, and leadership names verbatim. Never invent awards or details.
-2. CHINESE TONE: Sound natural to Chinese parents in Thailand/EEC while strictly writing "somkidvittaya学校" (lowercase s).
-3. IG VERSION ("ig_en"): Rewrite the English summary into a crisp Instagram-native caption (hook line, whitespace, max 340 chars, 1-2 tasteful emojis, NO contact block, NO hashtags).
-4. NO EXTRAS: Do NOT add contact info, divider lines, or hashtags.
+2. BRITISH ENGLISH & COVER CONSISTENCY: Use UK English spelling strictly. If <cover_headline_reference> is provided, keep the EXACT same English romanisation of Thai proper nouns/event names and core terminology so the cover image and captions match seamlessly.
+3. CHINESE TONE: Sound natural to Chinese parents in Thailand/EEC while strictly writing "somkidvittaya学校" (lowercase s).
+4. IG VERSION ("ig_en"): Rewrite the British English summary into a crisp Instagram-native caption (hook line, whitespace, max 340 chars, 1-2 tasteful emojis, NO contact block, NO hashtags).
+5. NO EXTRAS: Do NOT add contact info, divider lines, team credits, or hashtags.
 
 Output valid JSON matching the schema.
 `.trim();
@@ -860,6 +989,7 @@ Output valid JSON matching the schema.
   };
 
   const userPrompt = [
+    coverRef ? `<cover_headline_reference>\n${coverRef}\n</cover_headline_reference>` : '',
     `<thai_facebook_caption>\n${cleanTh}\n</thai_facebook_caption>`,
     cleanWebTitle ? `<thai_website_title>\n${cleanWebTitle}\n</thai_website_title>` : '',
     cleanWebBody ? `<thai_website_body>\n${cleanWebBody}\n</thai_website_body>` : '',
@@ -884,18 +1014,20 @@ Output valid JSON matching the schema.
   });
 
   const warnings: string[] = [];
-  const cleanField = (val: unknown, isZh = false): string => {
+  const cleanField = (val: unknown, isZh = false, stripTags = false): string => {
     let s = typeof val === 'string' ? val.trim() : '';
+    if (stripTags) s = stripTrailingHashtags(s);
     if (isZh) s = normalizeChineseSchoolName(s);
+    else s = enforceBritishEnglish(s);
     const res = validateAndFixGradeNotation(s);
     for (const w of res.warnings) if (!warnings.includes(w)) warnings.push(w);
     return res.fixedText;
   };
 
   return {
-    en: cleanField(json?.en),
-    zh: cleanField(json?.zh, true),
-    ig_en: cleanField(json?.ig_en),
+    en: cleanField(json?.en, false, true),
+    zh: cleanField(json?.zh, true, true),
+    ig_en: cleanField(json?.ig_en, false, true),
     website_title_en: cleanField(json?.website_title_en),
     website_title_zh: cleanField(json?.website_title_zh, true),
     website_body_en: cleanField(json?.website_body_en),
@@ -910,6 +1042,7 @@ export async function refineCaptionWithAI(params: {
   preset: RefinePreset;
   social: SocialCaptions;
   brief: ActivityBrief;
+  coverHeadline?: { headline?: string; subhead?: string; detail?: string };
 }): Promise<{
   social: SocialCaptions;
   model_used: string;
@@ -931,9 +1064,17 @@ ${GRADE_RULES_PROMPT}
 
 ${ANTI_AI_SLOP_PROMPT}
 
-Keep all facts accurate. Do NOT add contact blocks or divider lines.
+Keep all facts accurate. Strictly use British English (UK English) and match any Thai proper-noun romanisations in <cover_headline_reference>. Do NOT add contact blocks, divider lines, team credits, or inline hashtags.
 ${params.brand !== 'main' ? 'This is a Thai-only sub-brand: only populate "fb_th" and "hashtags"; leave fb_en, fb_zh, ig_en as empty strings.' : ''}
 `.trim();
+
+  const coverRef = [
+    params.coverHeadline?.headline?.trim(),
+    params.coverHeadline?.subhead?.trim(),
+    params.coverHeadline?.detail?.trim(),
+  ]
+    .filter(Boolean)
+    .join(' | ');
 
   const schema = {
     type: 'OBJECT',
@@ -943,7 +1084,6 @@ ${params.brand !== 'main' ? 'This is a Thai-only sub-brand: only populate "fb_th
       fb_zh: { type: 'STRING' },
       ig_en: { type: 'STRING' },
       hashtags: { type: 'ARRAY', items: { type: 'STRING' } },
-      signature_en: { type: 'STRING' },
     },
     required: ['fb_th', 'fb_en', 'fb_zh', 'ig_en', 'hashtags'],
   };
@@ -958,7 +1098,7 @@ ${params.brand !== 'main' ? 'This is a Thai-only sub-brand: only populate "fb_th
           role: 'user',
           parts: [
             {
-              text: `<activity_name>${sanitizeBriefForAI(params.brief.activityName).cleanText}</activity_name>\n<current_captions>\n${JSON.stringify(params.social, null, 2)}\n</current_captions>`,
+              text: `${coverRef ? `<cover_headline_reference>\n${coverRef}\n</cover_headline_reference>\n` : ''}<activity_name>${sanitizeBriefForAI(params.brief.activityName).cleanText}</activity_name>\n<current_captions>\n${JSON.stringify(params.social, null, 2)}\n</current_captions>`,
             },
           ],
         },
@@ -975,8 +1115,9 @@ ${params.brand !== 'main' ? 'This is a Thai-only sub-brand: only populate "fb_th
 
   const warnings: string[] = [];
   const cleanField = (val: unknown, isZh = false): string => {
-    let s = typeof val === 'string' ? val.trim() : '';
+    let s = stripTrailingHashtags(typeof val === 'string' ? val.trim() : '');
     if (isZh) s = normalizeChineseSchoolName(s);
+    else s = enforceBritishEnglish(s);
     const res = validateAndFixGradeNotation(s);
     for (const w of res.warnings) if (!warnings.includes(w)) warnings.push(w);
     return res.fixedText;
@@ -990,8 +1131,128 @@ ${params.brand !== 'main' ? 'This is a Thai-only sub-brand: only populate "fb_th
     hashtags: Array.isArray(json?.hashtags) && json.hashtags.length
       ? json.hashtags.map((h: unknown) => String(h || '').trim()).filter(Boolean)
       : params.social.hashtags,
-    signature_en: cleanField(json?.signature_en) || params.social.signature_en,
+    signature_en: '',
   };
 
   return { social: refined, model_used: modelUsed, grade_warnings: warnings };
+}
+
+export async function curatePhotoBatchWithAI(params: {
+  imagesBase64: string[];
+  activityName?: string;
+}): Promise<{
+  kept_indices: number[];
+  adjustments: AIPhotoAdjustment[];
+  model_used: string;
+}> {
+  const images = params.imagesBase64.slice(0, 25);
+  if (images.length === 0) {
+    return { kept_indices: [], adjustments: [], model_used: 'none' };
+  }
+
+  const systemInstruction = `
+You are a Photo Editor for Somkidvittaya School.
+Inspect the attached labeled images ([Image 0] to [Image ${images.length - 1}]):
+1. Select and order the best ~80% of valid photos into "kept_indices" (0-based, best first). ONLY exclude severely blurry, black/underexposed, accidental floor/ceiling shots, awkwardly closed eyes, or near-identical duplicates.
+2. For each kept image, return "adjustments" with { index, focal_x, focal_y, rotation_deg }:
+   - "focal_x", "focal_y" in [0.0, 1.0]: exact centre of faces / primary subject for clean cropping.
+   - "rotation_deg": 0 if level; -6 to +6 to straighten a visibly tilted horizon; or 90, -90, 180 ONLY if sideways/upside-down.
+
+Output strictly valid JSON matching the schema.
+`.trim();
+
+  const schema = {
+    type: 'OBJECT',
+    properties: {
+      kept_indices: { type: 'ARRAY', items: { type: 'INTEGER' } },
+      adjustments: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            index: { type: 'INTEGER' },
+            focal_x: { type: 'NUMBER' },
+            focal_y: { type: 'NUMBER' },
+            rotation_deg: { type: 'NUMBER' },
+          },
+          required: ['index', 'focal_x', 'focal_y', 'rotation_deg'],
+        },
+      },
+    },
+    required: ['kept_indices', 'adjustments'],
+  };
+
+  const parts: Array<Record<string, unknown>> = [
+    {
+      text: `${params.activityName ? `Activity: ${sanitizeBriefForAI(params.activityName).cleanText}\n` : ''}Curate and frame these ${images.length} images (0-based indices 0 to ${images.length - 1}).`,
+    },
+  ];
+  images.forEach((b64, idx) => {
+    parts.push({ text: `[Image ${idx}]` });
+    parts.push({ inline_data: { mime_type: 'image/jpeg', data: b64 } });
+  });
+
+  const { json, modelUsed } = await callGeminiWithFallback({
+    models: CURATION_MODELS,
+    timeoutMs: 14000,
+    maxTotalMs: 22000,
+    payload: {
+      systemInstruction: { parts: [{ text: systemInstruction }] },
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: schema,
+        temperature: 0.25,
+        maxOutputTokens: 2048,
+        thinkingConfig: { thinkingLevel: 'LOW' },
+      },
+    },
+  });
+
+  const rawKept = Array.isArray(json?.kept_indices) ? json.kept_indices : [];
+  const seen = new Set<number>();
+  const keptIndices: number[] = [];
+  for (const idx of rawKept) {
+    const n = Number(idx);
+    if (Number.isInteger(n) && n >= 0 && n < images.length && !seen.has(n)) {
+      seen.add(n);
+      keptIndices.push(n);
+    }
+  }
+  if (keptIndices.length === 0) {
+    for (let i = 0; i < images.length; i++) keptIndices.push(i);
+  }
+
+  const clamp01 = (n: unknown, fallback = 0.5): number => {
+    const num = Number(n);
+    if (!Number.isFinite(num)) return fallback;
+    return Math.max(0, Math.min(1, Number(num.toFixed(3))));
+  };
+
+  const adjustments: AIPhotoAdjustment[] = [];
+  if (Array.isArray(json?.adjustments)) {
+    const seenAdj = new Set<number>();
+    for (const item of json.adjustments) {
+      const rec = (item || {}) as Record<string, unknown>;
+      const idx = Number(rec.index);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= images.length || seenAdj.has(idx)) continue;
+      seenAdj.add(idx);
+      const rawRot = Number(rec.rotation_deg);
+      let rot = 0;
+      if (Number.isFinite(rawRot)) {
+        if (Math.abs(rawRot - 90) <= 5) rot = 90;
+        else if (Math.abs(rawRot + 90) <= 5) rot = -90;
+        else if (Math.abs(Math.abs(rawRot) - 180) <= 5) rot = 180;
+        else rot = Math.max(-10, Math.min(10, Number(rawRot.toFixed(1))));
+      }
+      adjustments.push({
+        index: idx,
+        focal_x: clamp01(rec.focal_x, 0.5),
+        focal_y: clamp01(rec.focal_y, 0.45),
+        rotation_deg: rot,
+      });
+    }
+  }
+
+  return { kept_indices: keptIndices, adjustments, model_used: modelUsed };
 }

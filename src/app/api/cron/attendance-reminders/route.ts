@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
 import {
@@ -9,11 +10,27 @@ import {
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
+function getEffectiveCronToken(): string | null {
+  if (process.env.CRON_SECRET) return process.env.CRON_SECRET;
+  const svcKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!svcKey) return null;
+  return crypto
+    .createHmac('sha256', svcKey)
+    .update('svportal-attendance-reminders-cron')
+    .digest('hex');
+}
+
 async function handleReminderRequest(request: Request) {
   try {
     const authHeader = request.headers.get('authorization');
-    const cronSecret = process.env.CRON_SECRET;
-    const hasValidCronSecret = Boolean(cronSecret && authHeader === `Bearer ${cronSecret}`);
+    const cronToken = getEffectiveCronToken();
+    const expectedHeader = cronToken ? `Bearer ${cronToken}` : null;
+    const hasValidCronSecret = Boolean(
+      authHeader &&
+        expectedHeader &&
+        Buffer.byteLength(authHeader) === Buffer.byteLength(expectedHeader) &&
+        crypto.timingSafeEqual(Buffer.from(authHeader), Buffer.from(expectedHeader))
+    );
 
     let adminUserId: string | undefined;
 

@@ -1,9 +1,10 @@
 import { getAdminClient } from '@/lib/supabase/admin';
 import { getSupabasePublicObjectUrl, getSupabaseStorageAdmin } from '@/lib/supabase/storage-admin';
 import { triggerWebsiteRebuild } from '@/lib/website-sync';
+import { resolveSafePostMediaUrl } from './api-helpers';
 import { WebsitePublishPayload } from './types';
 
-const REBUILD_COOLDOWN_MS = 15 * 60 * 1000;
+const REBUILD_COOLDOWN_MS = 2 * 60 * 1000;
 let lastRebuildTriggerMs = 0;
 
 export class SchemaNotMigratedError extends Error {
@@ -156,12 +157,26 @@ export async function publishDraftToWebsite(params: {
     };
   });
 
+  const isSafeHttpsUrl = (u: unknown): u is string =>
+    typeof u === 'string' && /^https:\/\/[^\s]+$/i.test(u.trim());
+
   const videoUrl = payload.video?.storage_path
-    ? getSupabasePublicObjectUrl('post-media', payload.video.storage_path.replace(/^\/+/, ''))
-    : payload.video?.fb_reel_url || payload.video?.ig_reel_url || null;
+    ? resolveSafePostMediaUrl(payload.video.storage_path, draftId)
+    : isSafeHttpsUrl(payload.video?.fb_reel_url)
+      ? payload.video!.fb_reel_url!.trim()
+      : isSafeHttpsUrl(payload.video?.ig_reel_url)
+        ? payload.video!.ig_reel_url!.trim()
+        : null;
 
   const nowIso = new Date().toISOString();
-  const scheduledIso = payload.scheduled_at ? new Date(payload.scheduled_at).toISOString() : null;
+  let scheduledIso: string | null = null;
+  if (payload.scheduled_at) {
+    const parsedTs = Date.parse(payload.scheduled_at);
+    if (!Number.isFinite(parsedTs)) {
+      throw new Error('รูปแบบวันเวลาตั้งเผยแพร่ (scheduled_at) ไม่ถูกต้อง');
+    }
+    scheduledIso = new Date(parsedTs).toISOString();
+  }
   const isPublished =
     payload.mode === 'publish' ||
     (payload.mode === 'schedule' && Boolean(scheduledIso && new Date(scheduledIso) <= new Date()));
@@ -216,7 +231,11 @@ export async function publishDraftToWebsite(params: {
       }
 
       if (albumId) {
-        await admin.from('album_photos').delete().eq('album_id', albumId);
+        const { error: delPhotosErr } = await admin
+          .from('album_photos')
+          .delete()
+          .eq('album_id', albumId);
+        if (delPhotosErr) throw delPhotosErr;
         const { error: photoInsErr } = await admin.from('album_photos').insert(
           galleryItems.map((g) => ({
             album_id: albumId,
@@ -232,6 +251,12 @@ export async function publishDraftToWebsite(params: {
         );
         if (photoInsErr) throw photoInsErr;
       }
+    } else {
+      // If switched to video / no-gallery on an existing draft, unpublish any stale album linked to this draft
+      await admin
+        .from('albums')
+        .update({ is_published: false, updated_at: nowIso })
+        .eq('source_post_id', draftId);
     }
 
     // 2. Upsert News record

@@ -225,6 +225,12 @@ export const GRADE_RULES_PROMPT = `
      * ZH: G.1学生–G.6学生
    - Whole School:
      * TH: นักเรียนโรงเรียนสมคิดวิทยา | EN: Somkidvittaya students | ZH: somkidvittaya学校学生
+4. BRITISH ENGLISH (UK ENGLISH) — MANDATORY FOR ALL ENGLISH OUTPUT:
+   - Strictly use British English (UK) spelling, punctuation, and vocabulary across ALL English fields (cover_headline, fb_en, ig_en, website.title.en, website.excerpt.en, website.body.en, hashtags).
+   - Examples: colour, centre, programme, organise/organised, recognise/recognised, favourite, honour, behaviour, practise (verb) / practice (noun), travelling, modelling, theatre, skilful, learnt, enquiry. NEVER use US spellings (color, center, program, organize, recognize, behavior, traveling).
+5. STRICT TERMINOLOGY & ROMANISATION CONSISTENCY ACROSS ALL FIELDS:
+   - Before writing any English field, lock ONE exact English romanisation/translation for every Thai proper noun, event name, performance title, venue, and key activity term (e.g. "Chamchuri Games", "Rabam Phrommas", "Suan Si Mueang").
+   - Use that EXACT same spelling and core terminology identically across cover_headline (headline/subhead/detail), fb_en, ig_en, website.title.en, website.excerpt.en, website.body.en, and hashtags. NEVER vary romanisations or swap to different synonyms for the event name between the cover image and captions.
 `.trim();
 
 export const ANTI_AI_SLOP_PROMPT = `
@@ -235,7 +241,7 @@ export const ANTI_AI_SLOP_PROMPT = `
 - FORBIDDEN THAI CLICHÉS: "โรงเรียนได้จัดกิจกรรม", "เพื่อส่งเสริมและเปิดโอกาส", "เปิดโอกาสให้", "ได้เรียนรู้และฝึกทักษะ", "บรรยากาศเต็มไปด้วยรอยยิ้มและความสนุกสนาน", "นักเรียนได้ร่วมกิจกรรม", "ก้าวสำคัญสู่อนาคต".
 - FORBIDDEN ENGLISH CLICHÉS: "delve into", "vibrant tapestry", "testament to", "embark on a journey", "unleash their potential", "in today's fast-paced world", repetitive "not just X, it's Y".
 - FORBIDDEN CHINESE CLICHÉS: stiff textbook openers like "通过这次活动，学生们不仅……而且……" on every post; write naturally for bilingual international-school parents (快乐成长, 国际视野, 全人教育, 自主探索, 自信表达).
-- Do NOT repeat contact info, hashtags, or separator lines inside body copy (the app assembles contact blocks and hashtags deterministically).
+- Do NOT repeat contact info, hashtags, separator lines, or any team credit / sign-off / signature line (e.g. "Somkidvittaya School Communications Team") inside body copy (the app assembles contact blocks and hashtags deterministically).
 - Do NOT fabricate awards, participant numbers, dates, or quotes not given in the brief or clearly visible in photos.
 `.trim();
 
@@ -396,30 +402,121 @@ export function formatHashtags(tags: string[]): string {
   return Array.from(new Set(cleaned)).join(' ');
 }
 
+const US_TO_UK_REPLACEMENTS: Array<[RegExp, string]> = [
+  [/\bcolors\b/g, 'colours'],
+  [/\bColors\b/g, 'Colours'],
+  [/\bCOLORS\b/g, 'COLOURS'],
+  [/\bcolor\b/g, 'colour'],
+  [/\bColor\b/g, 'Colour'],
+  [/\bCOLOR\b/g, 'COLOUR'],
+  [/\bcolorful\b/g, 'colourful'],
+  [/\bColorful\b/g, 'Colourful'],
+  [/\bCOLORFUL\b/g, 'COLOURFUL'],
+  [/\bcenters\b/g, 'centres'],
+  [/\bCenters\b/g, 'Centres'],
+  [/\bCENTERS\b/g, 'CENTRES'],
+  [/\bcenter\b/g, 'centre'],
+  [/\bCenter\b/g, 'Centre'],
+  [/\bCENTER\b/g, 'CENTRE'],
+  [/\bprograms\b/g, 'programmes'],
+  [/\bPrograms\b/g, 'Programmes'],
+  [/\bPROGRAMS\b/g, 'PROGRAMMES'],
+  [/\bprogram\b/g, 'programme'],
+  [/\bProgram\b/g, 'Programme'],
+  [/\bPROGRAM\b/g, 'PROGRAMME'],
+  [/\borganize\b/g, 'organise'],
+  [/\bOrganize\b/g, 'Organise'],
+  [/\borganized\b/g, 'organised'],
+  [/\bOrganized\b/g, 'Organised'],
+  [/\borganizing\b/g, 'organising'],
+  [/\bOrganizing\b/g, 'Organising'],
+  [/\borganization\b/g, 'organisation'],
+  [/\bOrganization\b/g, 'Organisation'],
+  [/\brecognize\b/g, 'recognise'],
+  [/\bRecognize\b/g, 'Recognise'],
+  [/\brecognized\b/g, 'recognised'],
+  [/\bRecognized\b/g, 'Recognised'],
+  [/\brecognizing\b/g, 'recognising'],
+  [/\brealize\b/g, 'realise'],
+  [/\brealized\b/g, 'realised'],
+  [/\bfavorite\b/g, 'favourite'],
+  [/\bFavorite\b/g, 'Favourite'],
+  [/\bfavorites\b/g, 'favourites'],
+  [/\bhonor\b/g, 'honour'],
+  [/\bHonor\b/g, 'Honour'],
+  [/\bhonored\b/g, 'honoured'],
+  [/\bHonored\b/g, 'Honoured'],
+  [/\bhonoring\b/g, 'honouring'],
+  [/\bbehavior\b/g, 'behaviour'],
+  [/\bBehavior\b/g, 'Behaviour'],
+  [/\bbehaviors\b/g, 'behaviours'],
+  [/\btraveling\b/g, 'travelling'],
+  [/\bTraveling\b/g, 'Travelling'],
+  [/\btraveled\b/g, 'travelled'],
+  [/\bmodeling\b/g, 'modelling'],
+  [/\bModeling\b/g, 'Modelling'],
+  [/\btheater\b/g, 'theatre'],
+  [/\bTheater\b/g, 'Theatre'],
+  [/\bskillful\b/g, 'skilful'],
+  [/\bSkillful\b/g, 'Skilful'],
+  [/\benrollment\b/g, 'enrolment'],
+  [/\bEnrollment\b/g, 'Enrolment'],
+  [/\binquiry\b/g, 'enquiry'],
+  [/\bInquiry\b/g, 'Enquiry'],
+  [/\binquiries\b/g, 'enquiries'],
+  [/\bInquiries\b/g, 'Enquiries'],
+];
+
+/**
+ * Deterministically converts common US English spellings to British (UK) English
+ * while leaving URLs and hashtags untouched.
+ */
+export function enforceBritishEnglish(text: string): string {
+  if (!text) return '';
+  let out = text;
+  for (const [pattern, replacement] of US_TO_UK_REPLACEMENTS) {
+    out = out.replace(pattern, replacement);
+  }
+  return out;
+}
+
+/**
+ * Strips any trailing hashtag lines or inline trailing hashtags that the model
+ * accidentally leaked into body copy (since hashtags are assembled separately).
+ */
+export function stripTrailingHashtags(text: string): string {
+  if (!text) return '';
+  return text
+    .replace(/(?:\r?\n\s*(?:#[^\s#]+[\s]*)+)+\s*$/g, '')
+    .replace(/\s+(?:#[A-Za-z0-9_\u0E00-\u0E7F]+\s*)+$/g, '')
+    .trim();
+}
+
 export function assembleFacebookCaption(brand: BrandId, social: SocialCaptions): string {
   const hashtagsStr = formatHashtags(social.hashtags || []);
-  const sig = (social.signature_en || '').trim();
+  const cleanFbTh = stripTrailingHashtags(social.fb_th || '');
+  const cleanFbEn = enforceBritishEnglish(stripTrailingHashtags(social.fb_en || ''));
+  const cleanFbZh = stripTrailingHashtags(social.fb_zh || '');
 
   if (brand !== 'main') {
-    const parts = [social.fb_th.trim()];
+    const parts = [cleanFbTh];
     if (hashtagsStr) parts.push(hashtagsStr);
     return parts.filter(Boolean).join('\n\n');
   }
 
   const blocks: string[] = [];
-  if (social.fb_en.trim()) {
-    blocks.push(`${social.fb_en.trim()}\n\n${CONTACT_BLOCKS.en}`);
+  if (cleanFbEn) {
+    blocks.push(`${cleanFbEn}\n\n${CONTACT_BLOCKS.en}`);
   }
-  if (social.fb_zh.trim()) {
-    blocks.push(`${social.fb_zh.trim()}\n\n${CONTACT_BLOCKS.zh}`);
+  if (cleanFbZh) {
+    blocks.push(`${cleanFbZh}\n\n${CONTACT_BLOCKS.zh}`);
   }
-  if (social.fb_th.trim()) {
-    blocks.push(`${social.fb_th.trim()}\n\n${CONTACT_BLOCKS.th}`);
+  if (cleanFbTh) {
+    blocks.push(`${cleanFbTh}\n\n${CONTACT_BLOCKS.th}`);
   }
 
-  const tailParts = [hashtagsStr, sig].filter(Boolean);
-  if (tailParts.length > 0) {
-    blocks.push(tailParts.join('\n\n'));
+  if (hashtagsStr) {
+    blocks.push(hashtagsStr);
   }
 
   return blocks.join(`\n${DIVIDER_LINE}\n\n`).trim();
@@ -427,7 +524,7 @@ export function assembleFacebookCaption(brand: BrandId, social: SocialCaptions):
 
 export function assembleInstagramCaption(brand: BrandId, social: SocialCaptions): string {
   if (brand !== 'main') return '';
-  const body = (social.ig_en || social.fb_en || '').trim();
+  const body = enforceBritishEnglish(stripTrailingHashtags(social.ig_en || social.fb_en || ''));
   // Select clean IG-focused hashtags (3-6 tags)
   const igTags = formatHashtags((social.hashtags || []).slice(0, 6));
   const blocks = [body, CONTACT_BLOCKS.en];

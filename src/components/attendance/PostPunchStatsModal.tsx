@@ -18,6 +18,9 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { SchoolAttendanceSummaryResponse } from '@/lib/attendance/analytics';
+import { useLanguage } from '@/contexts/LanguageContext';
+import { AttendanceRankBadge } from './AttendanceRankBadge';
+import { AttendanceCompetitionStrip } from './AttendanceCompetitionCard';
 
 export interface PunchInfo {
   action: 'check_in' | 'check_out' | 'preview';
@@ -101,11 +104,20 @@ export function PostPunchStatsModal({
     ? 'from-blue-600 to-indigo-600'
     : 'from-primary to-[#7B1C3E]';
 
+  const { language } = useLanguage();
+  const isTh = language === 'th';
+
   const headerTitle = isCheckIn
-    ? `ลงเวลาเข้างานสำเร็จ! ${punchInfo?.timeStr ? `${punchInfo.timeStr} น.` : ''}`
+    ? isTh
+      ? `ลงเวลาเข้างานแล้ว ${punchInfo?.timeStr ? `${punchInfo.timeStr} น.` : ''}`
+      : `Checked In ${punchInfo?.timeStr || ''}`
     : isCheckOut
-    ? `ลงเวลาออกงานสำเร็จ! ${punchInfo?.timeStr ? `${punchInfo.timeStr} น.` : ''}`
-    : 'สรุปสถิติการเข้างานเดือนนี้';
+    ? isTh
+      ? `ลงเวลาออกงานแล้ว ${punchInfo?.timeStr ? `${punchInfo.timeStr} น.` : ''}`
+      : `Checked Out ${punchInfo?.timeStr || ''}`
+    : isTh
+    ? 'สรุปการเข้างานเดือนนี้'
+    : 'Monthly Attendance Summary';
 
   return (
     <AnimatePresence>
@@ -186,6 +198,13 @@ export function PostPunchStatsModal({
               ) : summary ? (
                 <>
                   {/* Hero Score + S.D. Performance Block */}
+                  {!summary.benchmark.insufficientData && summary.benchmark.rank !== null && (
+                    <AttendanceRankBadge rank={summary.benchmark.rank} variant="spotlight" />
+                  )}
+
+                  {/* Top 3 Mini Podium + Streak + Next-Rank Mission right in the Post-Punch Popup */}
+                  <AttendanceCompetitionStrip summary={summary} />
+
                   <div
                     className={`p-4 md:p-5 rounded-2xl border ${tone.heroBorder} bg-gradient-to-br ${tone.heroBg} space-y-3.5`}
                   >
@@ -216,7 +235,7 @@ export function PostPunchStatsModal({
 
                       <div className="text-right shrink-0">
                         <div className="text-[11px] font-bold text-foreground/55">
-                          คะแนนวินัย
+                          คะแนนรวม (70/30)
                         </div>
                         <div className={`text-4xl font-black leading-none tabular-nums ${tone.accentText}`}>
                           {summary.personal.score}
@@ -256,20 +275,20 @@ export function PostPunchStatsModal({
                         <div className="grid grid-cols-2 gap-2 text-[11px]">
                           <div className="px-3 py-2 rounded-xl bg-surface/85 border border-foreground/10 flex items-center justify-between">
                             <span className="text-foreground/60 flex items-center gap-1">
+                              <Clock className="w-3.5 h-3.5 text-primary" />
+                              ชั่วโมงรวม
+                            </span>
+                            <span className="font-black text-foreground tabular-nums">
+                              {summary.personal.totalWorkedHours}/{summary.personal.expectedWorkedHours} ชม.
+                            </span>
+                          </div>
+                          <div className="px-3 py-2 rounded-xl bg-surface/85 border border-foreground/10 flex items-center justify-between">
+                            <span className="text-foreground/60 flex items-center gap-1">
                               <Users className="w-3.5 h-3.5 text-primary" />
                               รร. ({summary.benchmark.cohortSize} คน)
                             </span>
                             <span className="font-black text-foreground tabular-nums">
                               {summary.benchmark.schoolMean.toFixed(1)} ± {summary.benchmark.schoolSd.toFixed(1)}
-                            </span>
-                          </div>
-                          <div className="px-3 py-2 rounded-xl bg-surface/85 border border-foreground/10 flex items-center justify-between">
-                            <span className="text-foreground/60 flex items-center gap-1">
-                              <TrendingUp className="w-3.5 h-3.5 text-primary" />
-                              เข้าเฉลี่ย
-                            </span>
-                            <span className="font-black text-foreground tabular-nums">
-                              {summary.personal.avgCheckInTime || '-'} / {summary.benchmark.schoolAvgCheckInTime || '-'}
                             </span>
                           </div>
                         </div>

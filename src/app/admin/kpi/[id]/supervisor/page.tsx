@@ -6,6 +6,10 @@ import { useRouter } from 'next/navigation';
 import { KpiEvaluation, KpiTemplate, KpiUserContext } from '@/types/kpi';
 import { getEvaluationDetail, submitSupervisorEvaluation } from '../../actions';
 import { calculateKpiScoreSummaries } from '@/lib/kpi/scoring';
+import {
+  blendAttendanceWithEvaluatorScore,
+  isAttendanceLinkedKpiItem,
+} from '@/lib/kpi/peer';
 import { toast } from 'sonner';
 import { motion } from 'framer-motion';
 import {
@@ -83,7 +87,12 @@ export default function SupervisorEvaluationPage({ params }: { params: Promise<{
           setStrengths(initialReview.strengths || '');
           setImprovements(initialReview.improvements || '');
         } else if (res.data.status === 'completed' && res.data.supervisor_scores) {
-          setScores(res.data.supervisor_scores);
+          const roundedScores: Record<string, number> = {};
+          for (const [k, v] of Object.entries(res.data.supervisor_scores)) {
+            const num = Number(v);
+            roundedScores[k] = num > 0 ? Math.min(5, Math.max(1, Math.round(num))) : 0;
+          }
+          setScores(roundedScores);
           setFeedback(res.data.supervisor_feedback || {});
           setOverallComment(res.data.supervisor_overall_comment || '');
           setStrengths(res.data.supervisor_strengths || '');
@@ -124,11 +133,29 @@ export default function SupervisorEvaluationPage({ params }: { params: Promise<{
     setFeedback((prev) => ({ ...prev, [sectionId]: text }));
   };
 
-  // Compute live score
+  // Compute effective 60/40 blended scores for attendance-linked items + live score
+  const effectiveSupervisorScores: Record<string, number> = {};
+  for (const [itemId, val] of Object.entries(scores)) {
+    if (
+      evaluation?.attendance_snapshot &&
+      isAttendanceLinkedKpiItem(itemId) &&
+      val > 0
+    ) {
+      effectiveSupervisorScores[itemId] = blendAttendanceWithEvaluatorScore({
+        attendanceScale5: evaluation.attendance_snapshot.scale5Score,
+        evaluatorItemScore: val,
+        attendanceWeight:
+          evaluation.cycle?.peer_config?.attendance_item_weight ?? 0.6,
+      });
+    } else {
+      effectiveSupervisorScores[itemId] = val;
+    }
+  }
+
   const liveSummary = evaluation
     ? calculateKpiScoreSummaries({
         ...evaluation,
-        supervisor_scores: scores,
+        supervisor_scores: effectiveSupervisorScores,
         supervisor_feedback: feedback,
       })
     : { supervisorTotal: 0, finalGrade: 'B', sections: [] };
@@ -475,6 +502,7 @@ export default function SupervisorEvaluationPage({ params }: { params: Promise<{
                 <div className="space-y-6">
                   {section.items.map((item) => {
                     const currentRating = scores[item.id] || 0;
+                    const effectiveRating = effectiveSupervisorScores[item.id] || currentRating;
                     const selfRating = evaluation.self_scores?.[item.id] || 0;
 
                     return (
@@ -520,12 +548,57 @@ export default function SupervisorEvaluationPage({ params }: { params: Promise<{
                         </div>
 
                         {/* Supervisor Rating Selector (1 - 5) */}
+                        {isAttendanceLinkedKpiItem(item.id) && evaluation.attendance_snapshot && (
+                          <div className="mb-3 p-3.5 rounded-2xl bg-indigo-50/80 border border-indigo-200 text-xs space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-extrabold text-indigo-900 flex items-center gap-1.5">
+                                <Clock className="w-4 h-4 text-indigo-600" />
+                                สถิติเวลาปฏิบัติงานจริงจากระบบลงเวลา (เชื่อมถ่วงน้ำหนัก 60% ในข้อนี้)
+                              </span>
+                              <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-black">
+                                คะแนนระบบลงเวลา: {evaluation.attendance_snapshot.compositeScore}/100 ({evaluation.attendance_snapshot.scale5Score} / 5)
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px] text-slate-700">
+                              <div className="px-2.5 py-1.5 rounded-lg bg-white border border-indigo-100">
+                                มา: <strong>{evaluation.attendance_snapshot.presentDays}/{evaluation.attendance_snapshot.elapsedWorkingDays}</strong> วัน
+                              </div>
+                              <div className="px-2.5 py-1.5 rounded-lg bg-white border border-indigo-100">
+                                ชม.รวม: <strong>{evaluation.attendance_snapshot.totalWorkedHours}/{evaluation.attendance_snapshot.expectedWorkedHours}</strong> ชม.
+                              </div>
+                              <div className="px-2.5 py-1.5 rounded-lg bg-white border border-indigo-100">
+                                สาย: <strong>{evaluation.attendance_snapshot.lateCount}</strong> • ออกก่อน: <strong>{evaluation.attendance_snapshot.earlyLeaveCount}</strong>
+                              </div>
+                              <div className="px-2.5 py-1.5 rounded-lg bg-white border border-indigo-100">
+                                ขาด: <strong>{evaluation.attendance_snapshot.absentCount}</strong> • ไม่ลงออก: <strong>{evaluation.attendance_snapshot.missingCheckoutCount}</strong>
+                              </div>
+                              <div className="px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black">
+                                อันดับที่ {evaluation.attendance_snapshot.rank ?? '-'}
+                              </div>
+                            </div>
+                            {currentRating > 0 && (
+                              <div className="text-[11px] font-bold text-indigo-800">
+                                คะแนนสุทธิข้อนี้หลังถ่วงน้ำหนัก (ระบบ 60% + ผู้ประเมิน 40%):{' '}
+                                <span className="text-sm font-black underline">
+                                  {blendAttendanceWithEvaluatorScore({
+                                    attendanceScale5: evaluation.attendance_snapshot.scale5Score,
+                                    evaluatorItemScore: currentRating,
+                                    attendanceWeight:
+                                      evaluation.cycle?.peer_config?.attendance_item_weight ?? 0.6,
+                                  })}{' '}
+                                  / 5.00
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
                         <div className="pt-2">
                           <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 mb-2 uppercase tracking-wider">
                             <span>คะแนนประเมินโดยหัวหน้างาน (1 - 5)</span>
                             {currentRating > 0 && typeof item.weight === 'number' && (
                               <span className="text-[#1B3A6B] font-semibold lowercase">
-                                คะแนนถ่วงน้ำหนัก: <strong>{((currentRating / 5) * item.weight).toFixed(2)}</strong> / {item.weight} คะแนน
+                                คะแนนถ่วงน้ำหนัก: <strong>{((effectiveRating / 5) * item.weight).toFixed(2)}</strong> / {item.weight} คะแนน
                               </span>
                             )}
                           </div>

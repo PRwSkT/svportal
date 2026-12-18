@@ -54,6 +54,7 @@ import {
   Info,
 } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { PeerManagementPanel } from '@/components/kpi/PeerManagementPanel';
 
 export default function KpiDashboardPage() {
   const { dict, isThai, formatDate } = useLanguage();
@@ -473,10 +474,9 @@ export default function KpiDashboardPage() {
               <button
                 onClick={() => setShowAssignModal(true)}
                 className="inline-flex items-center gap-1.5 px-3 py-2 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-xl text-xs font-bold shadow-2xs transition-colors"
-                title="กำหนดสิทธิ์ผู้ประเมินพร้อมกันหลายคนหรือภาพรวมทั้งตาราง (Bulk Assign)"
               >
                 <Settings2 className="w-3.5 h-3.5 text-purple-600" />
-                <span>กำหนดสิทธิ์ภาพรวม / Bulk</span>
+                <span>{isThai ? 'กำหนดผู้ประเมิน' : 'Assign Evaluators'}</span>
               </button>
             )}
 
@@ -485,10 +485,9 @@ export default function KpiDashboardPage() {
               <button
                 onClick={() => setShowCreateQuarterModal(true)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#7B1C3E] hover:bg-[#631430] text-white rounded-xl text-xs font-bold shadow-sm transition-all"
-                title="เปิดรอบประเมินไตรมาสใหม่"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>เพิ่มรอบไตรมาสใหม่</span>
+                <span>{isThai ? 'เพิ่มรอบประเมิน' : 'New Cycle'}</span>
               </button>
             )}
 
@@ -498,10 +497,9 @@ export default function KpiDashboardPage() {
                 onClick={handleSyncPersonnel}
                 disabled={isSyncing}
                 className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold shadow-2xs transition-colors disabled:opacity-50"
-                title="ตรวจสอบและซิงค์รายชื่อบุคลากรใหม่เข้าสู่รอบนี้"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-[#7B1C3E]' : ''}`} />
-                <span className="hidden sm:inline">ซิงค์บุคลากร</span>
+                <span className="hidden sm:inline">{isThai ? 'ซิงค์บุคลากร' : 'Sync Staff'}</span>
               </button>
             )}
           </div>
@@ -510,39 +508,25 @@ export default function KpiDashboardPage() {
 
       {/* Main Content Area */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
-        {/* KPI Process Information Banner */}
-        <div className="bg-gradient-to-r from-[#7B1C3E] via-[#631430] to-[#1B3A6B] rounded-3xl p-6 sm:p-7 text-white shadow-lg relative overflow-hidden">
-          <div className="absolute -right-10 -bottom-10 w-60 h-60 bg-white/5 rounded-full blur-2xl pointer-events-none" />
-          <div className="max-w-3xl relative z-10">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-white text-xs font-semibold mb-3 backdrop-blur-xs">
-              <span className="bg-amber-400 text-amber-950 px-2 py-0.2 rounded font-black text-[10px]">
-                {selectedCycle?.quarter || 'Q1'}
-              </span>
-              <span>
-                {currentUserContext.canViewAll
-                  ? 'มุมมองผู้บริหารและผู้ดูแลระบบ (สิทธิ์เข้าถึงทุกรายการ)'
-                  : 'มุมมองตามสิทธิ์การประเมินของคุณ'}
-              </span>
-            </div>
-            <h2 className="text-xl sm:text-2xl font-bold leading-snug">
-              {selectedCycle?.title || 'การประเมินผลการปฏิบัติงาน'}
+        {/* Compact Cycle Header (replaces verbose multi-paragraph banner) */}
+        <div className="bg-white rounded-2xl px-5 py-4 border border-slate-200/90 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="bg-[#7B1C3E] text-white px-2.5 py-0.5 rounded-lg font-extrabold text-xs shrink-0">
+              {selectedCycle?.quarter || 'Q1'}
+            </span>
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+              {selectedCycle?.title || dict.kpi.title}
             </h2>
-            <p className="text-xs sm:text-sm text-white/80 mt-2 leading-relaxed">
-              {currentUserContext.canViewAll ? (
-                <>
-                  • <strong>รอบประเมินรายไตรมาส (Quarterly):</strong> บุคลากรประเมินตนเองตามตัวชี้วัด &rarr;
-                  • <strong>การแบ่งสิทธิ์ประเมิน:</strong> ผู้ที่ได้รับมอบหมายเป็นผู้ประเมิน (Supervisor) เท่านั้นที่จะมีสิทธิ์ให้คะแนนบุคลากรที่ตนดูแล &rarr;
-                  • <strong>แจ้งผลอย่างเป็นธรรม:</strong> สรุปผลเรดาร์ชาร์ตและส่งเข้า Gmail โดยไม่ระบุตัวตนผู้ประเมิน
-                </>
-              ) : (
-                <>
-                  • <strong>สิทธิ์การเข้าถึงข้อมูล:</strong> แสดงเฉพาะการประเมินตนเอง และรายการที่คุณได้รับมอบหมายเป็นผู้ประเมิน &rarr;
-                  • <strong>ประเมินตนเอง (Self):</strong> ตรวจสอบและบันทึกคะแนนตนเองตามตัวชี้วัด &rarr;
-                  • <strong>ตรวจประเมิน (Supervisor):</strong> บันทึกคะแนนและข้อคิดเห็นแก่บุคลากรในความดูแล
-                </>
-              )}
-            </p>
           </div>
+          <span className="text-xs font-semibold text-slate-500 shrink-0">
+            {currentUserContext.canViewAll
+              ? isThai
+                ? 'สิทธิ์ผู้บริหาร / แอดมิน'
+                : 'Admin / Executive View'
+              : isThai
+              ? 'สิทธิ์เฉพาะรายการของคุณ'
+              : 'Personal & Assigned View'}
+          </span>
         </div>
 
         {/* Overview Stats Cards */}
@@ -608,6 +592,17 @@ export default function KpiDashboardPage() {
           </div>
         </div>
 
+        {/* 360° Peer Evaluation Tasks & Randomizer Panel */}
+        <PeerManagementPanel
+          cycle={selectedCycle}
+          evaluations={evaluations}
+          staffCandidates={evaluators}
+          canViewAll={currentUserContext.canViewAll}
+          onUpdated={() => {
+            if (selectedCycleId) loadEvaluations(selectedCycleId);
+          }}
+        />
+
         {/* Filter Bar & Scope Switcher */}
         <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex flex-col md:flex-row items-center justify-between gap-3">
           {/* Search Box */}
@@ -639,7 +634,7 @@ export default function KpiDashboardPage() {
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  ทุกสายงาน
+                  {isThai ? 'ทุกสายงาน' : 'All Roles'}
                 </button>
                 <button
                   onClick={() => setRoleFilter('teacher')}
@@ -649,7 +644,7 @@ export default function KpiDashboardPage() {
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  ครูและผู้ช่วยครู
+                  {isThai ? 'ครู' : 'Teachers'}
                 </button>
                 <button
                   onClick={() => setRoleFilter('staff')}
@@ -659,7 +654,7 @@ export default function KpiDashboardPage() {
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  เจ้าหน้าที่/พนักงาน
+                  {isThai ? 'เจ้าหน้าที่' : 'Staff'}
                 </button>
               </div>
             )}
@@ -974,11 +969,22 @@ export default function KpiDashboardPage() {
                           )}
                         </td>
 
-                        {/* Supervisor Score */}
+                        {/* Supervisor / Final 360° Score */}
                         <td className="py-4 px-4 text-center">
-                          {e.supervisor_total_score !== null ? (
-                            <span className="font-bold text-[#7B1C3E]">
-                              {Number(e.supervisor_total_score).toFixed(1)}%
+                          {(e.final_score ?? e.supervisor_total_score) !== null ? (
+                            <div className="flex flex-col items-center gap-1">
+                              <span className="font-bold text-[#7B1C3E]">
+                                {Number(e.final_score ?? e.supervisor_total_score).toFixed(1)}%
+                              </span>
+                              {Number(e.peer_review_count || 0) > 0 && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                                  Peer {e.peer_review_count} คน
+                                </span>
+                              )}
+                            </div>
+                          ) : Number(e.peer_review_count || 0) > 0 ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                              Peer {e.peer_review_count} คน
                             </span>
                           ) : (
                             <span className="text-slate-300">-</span>
@@ -1660,7 +1666,7 @@ export default function KpiDashboardPage() {
                 <div className="flex justify-between border-t border-slate-200/60 pt-2">
                   <span className="text-slate-500">คะแนนสรุป / เกรด:</span>
                   <strong className="text-[#7B1C3E] text-sm">
-                    {Number(emailModalEval.final_score).toFixed(2)}% (เกรด {emailModalEval.final_grade})
+                    {Number(emailModalEval.final_score ?? emailModalEval.supervisor_total_score ?? 0).toFixed(2)}% (เกรด {emailModalEval.final_grade || '-'})
                   </strong>
                 </div>
               </div>

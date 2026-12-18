@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { KpiEvaluation, SectionScoreSummary, KpiUserContext } from '@/types/kpi';
 import { getEvaluationDetail, dispatchEvaluationEmail } from '../../actions';
 import { calculateKpiScoreSummaries, generateAnonymousKpiEmailHtml } from '@/lib/kpi/scoring';
+import { PEER_EVALUATION_QUESTIONS } from '@/lib/kpi/peer';
 import { toast } from 'sonner';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -60,6 +61,7 @@ export default function IndividualKpiAnalyticsPage({
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [showEmailPreviewModal, setShowEmailPreviewModal] = useState(false);
+  const printReportRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     async function loadData() {
@@ -114,6 +116,11 @@ export default function IndividualKpiAnalyticsPage({
   const cycle = evaluation.cycle;
   const template = evaluation.template;
   const { sections, selfTotal, supervisorTotal, finalGrade } = calculateKpiScoreSummaries(evaluation);
+  const effectiveFinalScore =
+    evaluation.final_score !== null && evaluation.final_score !== undefined
+      ? Number(evaluation.final_score)
+      : supervisorTotal;
+  const effectiveFinalGrade = evaluation.final_grade || finalGrade;
 
   // Prepare Radar Chart Data
   const radarData = sections.map((s) => ({
@@ -163,8 +170,6 @@ export default function IndividualKpiAnalyticsPage({
       toast.error('ส่งอีเมลไม่สำเร็จ', { description: res.error });
     }
   };
-
-  const printReportRef = useRef<HTMLElement>(null);
 
   const handlePrint = async () => {
     if (printReportRef.current) {
@@ -332,15 +337,25 @@ export default function IndividualKpiAnalyticsPage({
               </div>
 
               <div className="text-center p-4 rounded-2xl bg-gradient-to-br from-[#7B1C3E] to-[#631430] text-white shadow-md min-w-[150px]">
-                <div className="text-[11px] font-bold text-white/80 uppercase">คะแนนสรุปจากกรรมการ</div>
+                <div className="text-[11px] font-bold text-white/80 uppercase">
+                  {evaluation.final_score !== null && evaluation.final_score !== undefined
+                    ? 'คะแนนสุทธิรวม (KPI)'
+                    : 'คะแนนสรุปจากกรรมการ'}
+                </div>
                 <div className="text-3xl font-black mt-1">
-                  {supervisorTotal.toFixed(1)}%
+                  {effectiveFinalScore.toFixed(1)}%
                 </div>
                 <div className="mt-1">
                   <span className="inline-block px-2.5 py-0.5 bg-white text-[#7B1C3E] text-xs font-black rounded-md shadow-2xs">
-                    เกรด {finalGrade}
+                    เกรด {effectiveFinalGrade}
                   </span>
                 </div>
+                {evaluation.peer_summary?.isUnlockedForSubject &&
+                  evaluation.peer_summary?.peerTotalScore !== null && (
+                    <div className="text-[10px] text-white/80 mt-1 font-medium">
+                      กรรมการ {cycle?.supervisor_weight ?? 85}% + เพื่อน {cycle?.peer_weight ?? 15}%
+                    </div>
+                  )}
               </div>
             </div>
           </div>
@@ -500,7 +515,7 @@ export default function IndividualKpiAnalyticsPage({
               </tbody>
               <tfoot>
                 <tr className="bg-slate-50 font-bold border-t-2 border-slate-200">
-                  <td className="py-4 px-6 text-slate-900 text-sm">รวมคะแนนทั้งหมด</td>
+                  <td className="py-4 px-6 text-slate-900 text-sm">รวมคะแนนหมวดสมรรถนะ (กรรมการ)</td>
                   <td className="py-4 px-4 text-center text-slate-700">100%</td>
                   <td className="py-4 px-4 text-center text-amber-800 text-sm">
                     {selfTotal.toFixed(2)}%
@@ -510,9 +525,27 @@ export default function IndividualKpiAnalyticsPage({
                   </td>
                   <td className="py-4 px-4 text-center text-slate-500">-</td>
                   <td className="py-4 px-6 text-right text-base text-[#7B1C3E] font-black">
-                    {supervisorTotal.toFixed(2)}% (เกรด {finalGrade})
+                    {evaluation.final_score !== null &&
+                    evaluation.final_score !== undefined &&
+                    Math.abs(effectiveFinalScore - supervisorTotal) >= 0.01 ? (
+                      `${supervisorTotal.toFixed(2)}%`
+                    ) : (
+                      `${effectiveFinalScore.toFixed(2)}% (เกรด ${effectiveFinalGrade})`
+                    )}
                   </td>
                 </tr>
+                {evaluation.final_score !== null &&
+                  evaluation.final_score !== undefined &&
+                  Math.abs(effectiveFinalScore - supervisorTotal) >= 0.01 && (
+                    <tr className="bg-indigo-50/60 font-bold border-t border-indigo-200">
+                      <td colSpan={5} className="py-3.5 px-6 text-indigo-950 text-sm">
+                        คะแนนสุทธิรวม 360° (กรรมการ {cycle?.supervisor_weight ?? 85}% + เพื่อนร่วมงาน {cycle?.peer_weight ?? 15}%)
+                      </td>
+                      <td className="py-3.5 px-6 text-right text-base text-[#7B1C3E] font-black">
+                        {effectiveFinalScore.toFixed(2)}% (เกรด {effectiveFinalGrade})
+                      </td>
+                    </tr>
+                  )}
               </tfoot>
             </table>
           </div>
@@ -550,6 +583,141 @@ export default function IndividualKpiAnalyticsPage({
             )}
           </div>
         </div>
+
+        {/* 360° Peer Evaluation & Attendance Snapshot */}
+        {(evaluation.peer_summary || evaluation.attendance_snapshot) && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {evaluation.peer_summary && (
+              <div className="bg-white rounded-3xl p-6 border border-indigo-200/80 shadow-2xs space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">
+                      ผลประเมินจากเพื่อนร่วมงาน (360° Peer Review)
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      ประเมินแบบนิรนาม (น้ำหนัก {cycle?.peer_weight ?? 15}% ของคะแนนรวม)
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <span className="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-black">
+                      {evaluation.peer_summary.isUnlockedForSubject &&
+                      evaluation.peer_summary.peerTotalScore !== null
+                        ? `${evaluation.peer_summary.peerTotalScore.toFixed(1)}% (${evaluation.peer_summary.peerReviewCount} คน)`
+                        : `ส่งแล้ว ${evaluation.peer_summary.peerReviewCount}/${evaluation.peer_summary.minPeerReviews} คน`}
+                    </span>
+                  </div>
+                </div>
+
+                {evaluation.peer_summary.isUnlockedForSubject &&
+                evaluation.peer_summary.peerReviewCount > 0 ? (
+                  <div className="space-y-2.5">
+                    {PEER_EVALUATION_QUESTIONS.map((q) => {
+                      const avg = evaluation.peer_summary?.questionAverages?.[q.id] || 0;
+                      return (
+                        <div key={q.id} className="space-y-1">
+                          <div className="flex justify-between text-xs font-bold text-slate-700">
+                            <span>{q.title}</span>
+                            <span className="text-indigo-700 tabular-nums">{avg.toFixed(2)} / 5</span>
+                          </div>
+                          <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-indigo-600"
+                              style={{ width: `${Math.min(100, (avg / 5) * 100)}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {(evaluation.peer_summary.strengths.length > 0 ||
+                      evaluation.peer_summary.suggestions.length > 0) && (
+                      <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
+                          <div className="font-bold text-emerald-800 mb-1">จุดเด่นจากเพื่อนร่วมงาน</div>
+                          <ul className="space-y-1 text-emerald-950 list-disc list-inside">
+                            {evaluation.peer_summary.strengths.map((s, i) => (
+                              <li key={i}>{s}</li>
+                            ))}
+                          </ul>
+                        </div>
+                        <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/70">
+                          <div className="font-bold text-amber-800 mb-1">ข้อเสนอแนะจากเพื่อนร่วมงาน</div>
+                          <ul className="space-y-1 text-amber-950 list-disc list-inside">
+                            {evaluation.peer_summary.suggestions.map((s, i) => (
+                              <li key={i}>{s}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                    ผลคะแนนเฉลี่ยและข้อเสนอแนะจากเพื่อนร่วมงานจะแสดงเมื่อมีผู้ประเมินส่งครบอย่างน้อย{' '}
+                    <strong>{evaluation.peer_summary.minPeerReviews}</strong> ท่าน เพื่อรักษาความเป็นส่วนตัวของผู้ประเมิน
+                  </p>
+                )}
+              </div>
+            )}
+
+            {evaluation.attendance_snapshot && (
+              <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-2xs space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">
+                      ข้อมูลเวลาปฏิบัติงานจริง (เชื่อมข้อ kpi_5_1 / staff_kpi_4)
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      70% วินัยเวลา + 30% ชั่วโมงทำงานรวม ({evaluation.attendance_snapshot.startDate} – {evaluation.attendance_snapshot.endDate})
+                    </p>
+                  </div>
+                  <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-black">
+                    {evaluation.attendance_snapshot.compositeScore} / 100
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="text-[11px] text-slate-500">มาทำงาน</div>
+                    <div className="font-black text-slate-900 text-base">
+                      {evaluation.attendance_snapshot.presentDays}/{evaluation.attendance_snapshot.elapsedWorkingDays} วัน
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="text-[11px] text-slate-500">ชั่วโมงทำงานรวม</div>
+                    <div className="font-black text-slate-900 text-base">
+                      {evaluation.attendance_snapshot.totalWorkedHours}/{evaluation.attendance_snapshot.expectedWorkedHours} ชม.
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm">
+                    <div className="text-[11px] text-white/85 font-bold">อันดับในโรงเรียน</div>
+                    <div className="font-black text-white text-lg leading-tight">
+                      {evaluation.attendance_snapshot.rank ? `อันดับที่ ${evaluation.attendance_snapshot.rank}` : '-'}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="text-[11px] text-slate-500">สาย / ออกก่อน</div>
+                    <div className="font-bold text-amber-700">
+                      {evaluation.attendance_snapshot.lateCount} / {evaluation.attendance_snapshot.earlyLeaveCount} ครั้ง
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="text-[11px] text-slate-500">ขาด / ไม่ลงออก</div>
+                    <div className="font-bold text-rose-700">
+                      {evaluation.attendance_snapshot.absentCount} / {evaluation.attendance_snapshot.missingCheckoutCount} ครั้ง
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="text-[11px] text-slate-500">สเกล 1–5 (ถ่วง 60%)</div>
+                    <div className="font-black text-indigo-700 text-base">
+                      {evaluation.attendance_snapshot.scale5Score} / 5
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Overall Comment */}
         {evaluation.supervisor_overall_comment && (
@@ -632,7 +800,7 @@ export default function IndividualKpiAnalyticsPage({
                 <div className="flex justify-between border-t border-slate-200/60 pt-2">
                   <span className="text-slate-500">คะแนนสรุป / เกรด:</span>
                   <strong className="text-[#7B1C3E] text-sm">
-                    {supervisorTotal.toFixed(2)}% (เกรด {finalGrade})
+                    {effectiveFinalScore.toFixed(2)}% (เกรด {effectiveFinalGrade})
                   </strong>
                 </div>
               </div>
@@ -703,6 +871,7 @@ export default function IndividualKpiAnalyticsPage({
                 <iframe
                   title="Email Preview"
                   srcDoc={emailHtml}
+                  sandbox=""
                   className="w-full h-full border-0"
                 />
               </div>

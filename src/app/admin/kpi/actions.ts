@@ -3,9 +3,37 @@
 import { createClient } from '@supabase/supabase-js';
 import { getServerUser } from '@/lib/auth';
 import { isSystemAdmin } from '@/lib/constants/auth';
-import { KpiCycle, KpiEvaluation, KpiTemplate, KpiQuarter, KpiEvaluatorReview, KpiUserContext } from '@/types/kpi';
+import {
+  KpiAttendanceSnapshot,
+  KpiCycle,
+  KpiEvaluation,
+  KpiEvaluatorReview,
+  KpiPeerAssignment,
+  KpiPeerConfig,
+  KpiPeerRelationshipType,
+  KpiPeerSummary,
+  KpiQuarter,
+  KpiTemplate,
+  KpiUserContext,
+} from '@/types/kpi';
 import { calculateKpiScoreSummaries } from '@/lib/kpi/scoring';
 import { sendAnonymousKpiEmail } from '@/lib/kpi/email';
+import {
+  computePeriodAttendanceMetrics,
+  type AttendanceRecordRow,
+  type HolidayEventRow,
+} from '@/lib/attendance/analytics';
+import { getBangkokDate } from '@/lib/utils';
+import {
+  blendAttendanceWithEvaluatorScore,
+  blendSupervisorAndPeerScore,
+  computePeerReviewTotalScore,
+  DEFAULT_PEER_CONFIG,
+  type GeneratedPeerPair,
+  generateRandomPeerAssignments,
+  isAttendanceLinkedKpiItem,
+  PEER_EVALUATION_QUESTIONS,
+} from '@/lib/kpi/peer';
 
 function getAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -14,6 +42,88 @@ function getAdminClient() {
     throw new Error('Supabase service role key is not configured');
   }
   return createClient(url, key, { auth: { persistSession: false } });
+}
+
+function isMissingSchemaError(err: any): boolean {
+  const msg = String(err?.message || '');
+  return (
+    err?.code === 'PGRST205' ||
+    err?.code === '42P01' ||
+    err?.code === '42703' ||
+    /schema cache|does not exist|column .* does not exist/i.test(msg)
+  );
+}
+
+async function computeAttendanceSnapshotForEvaluation(
+  supabase: any,
+  personnelId: string,
+  personnelUserId?: string | null,
+  cycle?: Partial<KpiCycle> | null
+): Promise<KpiAttendanceSnapshot | null> {
+  try {
+    let targetUserId = personnelUserId || null;
+    if (!targetUserId && personnelId) {
+      const { data: pRow } = await supabase
+        .from('personnel')
+        .select('user_id')
+        .eq('id', personnelId)
+        .maybeSingle();
+      targetUserId = pRow?.user_id || null;
+    }
+    if (!targetUserId) {
+      const { data: uRow } = await supabase
+        .from('app_users')
+        .select('id')
+        .eq('personnel_id', personnelId)
+        .maybeSingle();
+      targetUserId = uRow?.id || null;
+    }
+    if (!targetUserId) return null;
+
+    const todayBangkok = getBangkokDate();
+    const currentMonthStart = `${todayBangkok.slice(0, 7)}-01`;
+    const startDate = cycle?.start_date ? cycle.start_date.slice(0, 10) : currentMonthStart;
+    const endDate = cycle?.end_date ? cycle.end_date.slice(0, 10) : todayBangkok;
+
+    const allAttendanceRows: AttendanceRecordRow[] = [];
+    const PAGE_SIZE = 1000;
+    let from = 0;
+    while (true) {
+      const { data: pageRows, error: pageErr } = await supabase
+        .from('attendance_records')
+        .select('id, user_id, date, check_in_time, check_out_time')
+        .gte('date', startDate)
+        .lte('date', endDate)
+        .order('date', { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+      if (pageErr) return null;
+      if (!pageRows || pageRows.length === 0) break;
+      allAttendanceRows.push(...(pageRows as AttendanceRecordRow[]));
+      if (pageRows.length < PAGE_SIZE) break;
+      from += PAGE_SIZE;
+    }
+
+    const holidayRes = await supabase
+      .from('calendar_events')
+      .select('title_th, start_date, end_date, is_holiday, category')
+      .lte('start_date', endDate)
+      .or(`end_date.gte.${startDate},end_date.is.null`);
+
+    const holidayEvents: HolidayEventRow[] = (holidayRes.data || []).filter(
+      (ev: HolidayEventRow) => ev.is_holiday === true || ev.category === 'holiday'
+    );
+
+    return computePeriodAttendanceMetrics({
+      allPeriodRecords: allAttendanceRows,
+      holidayEvents,
+      startDate,
+      endDate,
+      todayBangkok,
+      userId: targetUserId,
+    });
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -238,6 +348,9 @@ export async function getKpiEvaluations(cycleId: string): Promise<{
   try {
     const supabase = getAdminClient();
     const currentUserContext = await resolveUserContext(supabase);
+    if (!currentUserContext.currentUser) {
+      return { success: false, error: 'Unauthorized' };
+    }
 
     // 1. Fetch raw evaluations
     const { data, error } = await supabase
@@ -354,27 +467,37 @@ export async function getKpiEvaluations(cycleId: string): Promise<{
               e.personnel.email.toLowerCase() === currentUserContext.currentUser.email.toLowerCase())
           );
 
+          const minPeers = Number(e.cycle?.min_peer_reviews ?? 2);
+          const peerScoreVisible = (e.peer_review_count || 0) >= minPeers ? e.peer_total_score : null;
+
           if (isSelf) {
             // Evaluatee MUST NOT see who was assigned to evaluate them
             return {
               ...e,
+              assigned_evaluator: undefined,
               assigned_evaluators: [],
               assigned_evaluator_id: null,
               assigned_evaluator_ids: [],
-              reviews: (e.reviews || []).map((r: any) => ({
-                ...r,
-                evaluator_id: 'anonymous',
-              })) as KpiEvaluatorReview[],
+              peer_total_score: peerScoreVisible,
+              reviews: (e.reviews || []).map((r: any) => {
+                const { evaluator: _ev, ...rest } = r;
+                return {
+                  ...rest,
+                  evaluator_id: 'anonymous',
+                };
+              }) as KpiEvaluatorReview[],
             };
           } else {
             // Peer evaluator evaluating someone else: only see own assignment, never other peer evaluators
             return {
               ...e,
+              assigned_evaluator: undefined,
               assigned_evaluators: (e.assigned_evaluators || []).filter(
                 (ev: any) => ev.id === currentUserContext.personnelId
               ),
               assigned_evaluator_id: currentUserContext.personnelId,
               assigned_evaluator_ids: currentUserContext.personnelId ? [currentUserContext.personnelId] : [],
+              peer_total_score: peerScoreVisible,
               reviews: (e.reviews || []).filter(
                 (r: any) => r.evaluator_id === currentUserContext.personnelId
               ),
@@ -518,6 +641,9 @@ export async function getEvaluationDetail(evaluationId: string): Promise<{
   try {
     const supabase = getAdminClient();
     const currentUserContext = await resolveUserContext(supabase);
+    if (!currentUserContext.currentUser) {
+      return { success: false, error: 'Unauthorized' };
+    }
     const isAdmin = currentUserContext.isAdmin;
     const currentPersonnelId = currentUserContext.personnelId;
 
@@ -558,11 +684,74 @@ export async function getEvaluationDetail(evaluationId: string): Promise<{
       .select(`*, evaluator:evaluator_id(id, name_th, name_en, position_th, category, email, image_url)`)
       .eq('evaluation_id', evaluationId);
 
+    // Fetch anonymized peer review summary + live attendance snapshot
+    const [attendanceSnapshot, peerReviewsRes] = await Promise.all([
+      computeAttendanceSnapshotForEvaluation(
+        supabase,
+        data.personnel_id,
+        data.personnel?.user_id,
+        data.cycle
+      ),
+      supabase
+        .from('kpi_peer_reviews')
+        .select('scores, strengths, suggestions, total_score')
+        .eq('evaluation_id', evaluationId),
+    ]);
+
+    const peerRows =
+      peerReviewsRes.error && isMissingSchemaError(peerReviewsRes.error)
+        ? []
+        : peerReviewsRes.data || [];
+    const minPeerReviews = Number(data.cycle?.min_peer_reviews ?? 2);
+    const peerReviewCount = peerRows.length;
+    const isUnlocked = currentUserContext.canViewAll || peerReviewCount >= minPeerReviews;
+
+    const questionAverages: Record<string, number> = {};
+    if (peerReviewCount > 0) {
+      for (const q of PEER_EVALUATION_QUESTIONS) {
+        const vals = peerRows
+          .map((r: any) => Number(r.scores?.[q.id] || 0))
+          .filter((v: number) => v >= 1 && v <= 5);
+        questionAverages[q.id] =
+          vals.length > 0
+            ? Number((vals.reduce((a: number, b: number) => a + b, 0) / vals.length).toFixed(2))
+            : 0;
+      }
+    }
+
+    const peerTotalScore =
+      peerReviewCount > 0
+        ? Number(
+            (
+              peerRows.reduce((a: number, b: any) => a + Number(b.total_score || 0), 0) /
+              peerReviewCount
+            ).toFixed(2)
+          )
+        : null;
+
+    const peerSummary: KpiPeerSummary = {
+      peerReviewCount,
+      minPeerReviews,
+      isUnlockedForSubject: isUnlocked,
+      peerTotalScore: isUnlocked ? peerTotalScore : null,
+      questionAverages: isUnlocked ? questionAverages : {},
+      strengths: isUnlocked
+        ? peerRows.map((r: any) => r.strengths?.trim()).filter(Boolean)
+        : [],
+      suggestions: isUnlocked
+        ? peerRows.map((r: any) => r.suggestions?.trim()).filter(Boolean)
+        : [],
+    };
+
     const evaluationWithReviews: KpiEvaluation = {
       ...data,
       assigned_evaluator_ids: ids,
       assigned_evaluators,
       reviews: (reviews || []) as KpiEvaluatorReview[],
+      attendance_snapshot: attendanceSnapshot || data.attendance_snapshot || null,
+      peer_summary: peerSummary,
+      peer_review_count: peerReviewCount,
+      peer_total_score: isUnlocked ? peerTotalScore : null,
     };
 
     const myReview = currentPersonnelId
@@ -591,14 +780,19 @@ export async function getEvaluationDetail(evaluationId: string): Promise<{
     // Anonymize evaluator identities for non-admins
     if (!currentUserContext.canViewAll) {
       if (isSelf) {
+        evaluationWithReviews.assigned_evaluator = undefined;
         evaluationWithReviews.assigned_evaluators = [];
         evaluationWithReviews.assigned_evaluator_id = null;
         evaluationWithReviews.assigned_evaluator_ids = [];
-        evaluationWithReviews.reviews = (evaluationWithReviews.reviews || []).map((r: any) => ({
-          ...r,
-          evaluator_id: 'anonymous',
-        })) as KpiEvaluatorReview[];
+        evaluationWithReviews.reviews = (evaluationWithReviews.reviews || []).map((r: any) => {
+          const { evaluator: _ev, ...rest } = r;
+          return {
+            ...rest,
+            evaluator_id: 'anonymous',
+          };
+        }) as KpiEvaluatorReview[];
       } else if (isAssignedEvaluator) {
+        evaluationWithReviews.assigned_evaluator = undefined;
         evaluationWithReviews.assigned_evaluators = (evaluationWithReviews.assigned_evaluators || []).filter(
           (ev: any) => ev.id === currentPersonnelId
         );
@@ -692,7 +886,16 @@ export async function submitSelfEvaluation(
 
     if (updateErr) throw updateErr;
 
-    return { success: true, data: updated as KpiEvaluation };
+    const sanitizedUpdated = currentUserContext.canViewAll
+      ? (updated as KpiEvaluation)
+      : ({
+          ...updated,
+          assigned_evaluator: undefined,
+          assigned_evaluator_id: null,
+          assigned_evaluator_ids: [],
+        } as KpiEvaluation);
+
+    return { success: true, data: sanitizedUpdated };
   } catch (err: any) {
     console.error('submitSelfEvaluation error:', err);
     return { success: false, error: err.message };
@@ -727,10 +930,10 @@ export async function submitSupervisorEvaluation(
     const supabase = getAdminClient();
     const currentUserContext = await resolveUserContext(supabase);
 
-    // 1. Get current evaluation with template
+    // 1. Get current evaluation with template, cycle, and personnel
     const { data: evaluation, error: fetchErr } = await supabase
       .from('kpi_evaluations')
-      .select('*, template:template_id(*)')
+      .select('*, template:template_id(*), cycle:cycle_id(*), personnel:personnel_id(id, user_id)')
       .eq('id', evaluationId)
       .single();
 
@@ -870,35 +1073,90 @@ export async function submitSupervisorEvaluation(
         .filter(Boolean)
         .join('\n\n');
 
-      // Compute final averaged score and final grade
+      // Compute Attendance snapshot and apply 60/40 blending on kpi_5_1 / staff_kpi_4
+      const attendanceSnapshot = await computeAttendanceSnapshotForEvaluation(
+        supabase,
+        evaluation.personnel_id,
+        evaluation.personnel?.user_id,
+        evaluation.cycle
+      );
+      const attendanceItemWeight = Number(
+        evaluation.cycle?.peer_config?.attendance_item_weight ?? 0.6
+      );
+
+      if (attendanceSnapshot) {
+        allItems.forEach((item: any) => {
+          if (isAttendanceLinkedKpiItem(item.id) && avgScores[item.id] > 0) {
+            avgScores[item.id] = blendAttendanceWithEvaluatorScore({
+              attendanceScale5: attendanceSnapshot.scale5Score,
+              evaluatorItemScore: avgScores[item.id],
+              attendanceWeight: attendanceItemWeight,
+            });
+          }
+        });
+      }
+
+      // Compute final averaged supervisor score
       const averagedEval: KpiEvaluation = {
         ...(evaluation as KpiEvaluation),
         supervisor_scores: avgScores,
         supervisor_feedback: combinedFeedback,
       };
-      const { supervisorTotal: finalAveragedScore, finalGrade } = calculateKpiScoreSummaries(averagedEval);
+      const { supervisorTotal: finalAveragedScore } = calculateKpiScoreSummaries(averagedEval);
 
-      // 7. Update kpi_evaluations to 'completed'
-      const { data: updatedEval, error: updateErr } = await supabase
+      // Blend with Peer Evaluation if enabled and threshold met
+      const blendedResult = blendSupervisorAndPeerScore({
+        supervisorScore: finalAveragedScore,
+        peerScore:
+          evaluation.peer_total_score !== undefined && evaluation.peer_total_score !== null
+            ? Number(evaluation.peer_total_score)
+            : null,
+        peerCount: Number(evaluation.peer_review_count || 0),
+        minPeerReviews: Number(evaluation.cycle?.min_peer_reviews ?? 2),
+        supervisorWeight: Number(evaluation.cycle?.supervisor_weight ?? 85),
+        peerWeight: Number(evaluation.cycle?.peer_weight ?? 15),
+        peerEnabled: evaluation.cycle?.peer_enabled !== false,
+      });
+
+      // 7. Update kpi_evaluations to 'completed' (gracefully omit new columns if migration not yet applied)
+      const baseUpdatePayload: Record<string, any> = {
+        supervisor_scores: avgScores,
+        supervisor_feedback: combinedFeedback,
+        supervisor_overall_comment: combinedOverallComment || null,
+        supervisor_strengths: combinedStrengths || null,
+        supervisor_improvements: combinedImprovements || null,
+        supervisor_total_score: finalAveragedScore,
+        final_score: blendedResult.finalScore,
+        final_grade: blendedResult.finalGrade,
+        supervisor_submitted_at: new Date().toISOString(),
+        status: 'completed',
+        updated_at: new Date().toISOString(),
+      };
+
+      const extendedUpdatePayload = {
+        ...baseUpdatePayload,
+        attendance_score: attendanceSnapshot ? attendanceSnapshot.compositeScore : null,
+        attendance_snapshot: attendanceSnapshot || null,
+      };
+
+      let updateRes = await supabase
         .from('kpi_evaluations')
-        .update({
-          supervisor_scores: avgScores,
-          supervisor_feedback: combinedFeedback,
-          supervisor_overall_comment: combinedOverallComment || null,
-          supervisor_strengths: combinedStrengths || null,
-          supervisor_improvements: combinedImprovements || null,
-          supervisor_total_score: finalAveragedScore,
-          final_score: finalAveragedScore,
-          final_grade: finalGrade,
-          supervisor_submitted_at: new Date().toISOString(),
-          status: 'completed',
-          updated_at: new Date().toISOString(),
-        })
+        .update(extendedUpdatePayload)
         .eq('id', evaluationId)
         .select(`*, personnel:personnel_id(*), cycle:cycle_id(*), template:template_id(*)`)
         .single();
 
-      if (updateErr) throw updateErr;
+      if (updateRes.error && isMissingSchemaError(updateRes.error)) {
+        updateRes = await supabase
+          .from('kpi_evaluations')
+          .update(baseUpdatePayload)
+          .eq('id', evaluationId)
+          .select(`*, personnel:personnel_id(*), cycle:cycle_id(*), template:template_id(*)`)
+          .single();
+      }
+
+      if (updateRes.error) throw updateRes.error;
+      const updatedEval = updateRes.data;
 
       // 8. AUTOMATIC ANONYMOUS GMAIL DISPATCH
       let emailSent = false;
@@ -1102,5 +1360,562 @@ export async function syncPersonnelForCycle(cycleId: string, templateId?: string
   } catch (err: any) {
     console.error('syncPersonnelForCycle error:', err);
     return { success: false, insertedCount: 0, error: err.message };
+  }
+}
+
+// ============================================================================
+// Peer Evaluation (360° Configurable Random Matcher + Anonymous Reviews)
+// ============================================================================
+
+export async function updateCyclePeerConfig(
+  cycleId: string,
+  payload: {
+    supervisor_weight: number;
+    peer_weight: number;
+    peer_enabled: boolean;
+    min_peer_reviews: number;
+    peer_config: KpiPeerConfig;
+  }
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const supabase = getAdminClient();
+    const ctx = await resolveUserContext(supabase);
+    if (!ctx.canViewAll) {
+      return { success: false, error: 'เฉพาะผู้ดูแลระบบหรือผู้บริหารเท่านั้นที่ตั้งค่า Peer ได้' };
+    }
+
+    const { error } = await supabase
+      .from('kpi_cycles')
+      .update({
+        supervisor_weight: payload.supervisor_weight,
+        peer_weight: payload.peer_weight,
+        peer_enabled: payload.peer_enabled,
+        min_peer_reviews: payload.min_peer_reviews,
+        peer_config: payload.peer_config,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', cycleId);
+
+    if (error) {
+      if (isMissingSchemaError(error)) {
+        return {
+          success: false,
+          error:
+            'ยังไม่ได้รันไฟล์ Migration (supabase/migrations/20261128000001_kpi_attendance_and_peer_evaluation.sql) บน Supabase',
+        };
+      }
+      throw error;
+    }
+
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function previewRandomPeerAssignments(
+  cycleId: string,
+  configOverride?: KpiPeerConfig
+): Promise<{
+  success: boolean;
+  pairs?: GeneratedPeerPair[];
+  workloadByReviewer?: Record<string, number>;
+  warnings?: string[];
+  error?: string;
+}> {
+  try {
+    const supabase = getAdminClient();
+    const ctx = await resolveUserContext(supabase);
+    if (!ctx.canViewAll) {
+      return { success: false, error: 'ไม่มีสิทธิ์สุ่มจับคู่ Peer' };
+    }
+
+    const [{ data: cycle }, { data: evaluations }, { data: allPersonnel }] = await Promise.all([
+      supabase.from('kpi_cycles').select('*').eq('id', cycleId).single(),
+      supabase
+        .from('kpi_evaluations')
+        .select('id, personnel_id, personnel:personnel_id(id, name_th, position_th, category, is_active)')
+        .eq('cycle_id', cycleId),
+      supabase
+        .from('personnel')
+        .select('id, name_th, position_th, category, is_active')
+        .eq('is_active', true),
+    ]);
+
+    if (!evaluations || evaluations.length === 0) {
+      return { success: false, error: 'ยังไม่มีรายชื่อผู้ถูกประเมินในรอบนี้ (กรุณากดซิงค์รายชื่อบุคลากรก่อน)' };
+    }
+
+    const config: KpiPeerConfig = configOverride || cycle?.peer_config || DEFAULT_PEER_CONFIG;
+
+    // Fetch previous cycle pairs (if avoid_previous_cycle enabled) and existing submitted pairs in this cycle
+    let previousCyclePairs = new Set<string>();
+    let existingPairs: Array<{
+      evaluationId: string;
+      subjectPersonnelId: string;
+      reviewerPersonnelId: string;
+      status: 'pending' | 'submitted';
+    }> = [];
+
+    const existingRes = await supabase
+      .from('kpi_peer_assignments')
+      .select('evaluation_id, subject_personnel_id, reviewer_personnel_id, status')
+      .eq('cycle_id', cycleId);
+
+    if (!existingRes.error && existingRes.data) {
+      existingPairs = existingRes.data.map((r: any) => ({
+        evaluationId: r.evaluation_id,
+        subjectPersonnelId: r.subject_personnel_id,
+        reviewerPersonnelId: r.reviewer_personnel_id,
+        status: r.status,
+      }));
+    }
+
+    if (config.avoid_previous_cycle) {
+      const prevRes = await supabase
+        .from('kpi_peer_assignments')
+        .select('subject_personnel_id, reviewer_personnel_id, cycle_id')
+        .neq('cycle_id', cycleId)
+        .limit(2000);
+      if (!prevRes.error && prevRes.data) {
+        previousCyclePairs = new Set(
+          prevRes.data.map((r: any) => `${r.subject_personnel_id}::${r.reviewer_personnel_id}`)
+        );
+      }
+    }
+
+    const subjects = evaluations
+      .filter((e: any) => e.personnel)
+      .map((e: any) => ({
+        evaluationId: e.id,
+        personnelId: e.personnel.id,
+        name_th: e.personnel.name_th,
+        position_th: e.personnel.position_th,
+        category: e.personnel.category,
+      }));
+
+    const pool = (allPersonnel || []).map((p: any) => ({
+      personnelId: p.id,
+      name_th: p.name_th,
+      position_th: p.position_th,
+      category: p.category,
+    }));
+
+    const result = generateRandomPeerAssignments({
+      subjects,
+      pool,
+      config,
+      previousCyclePairs,
+      existingPairs,
+    });
+
+    return {
+      success: true,
+      pairs: result.pairs,
+      workloadByReviewer: result.workloadByReviewer,
+      warnings: result.warnings,
+    };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function applyPeerAssignments(
+  cycleId: string,
+  pairs: GeneratedPeerPair[],
+  options: { replacePendingOnly?: boolean } = { replacePendingOnly: true }
+): Promise<{ success: boolean; insertedCount?: number; error?: string }> {
+  try {
+    const supabase = getAdminClient();
+    const ctx = await resolveUserContext(supabase);
+    if (!ctx.canViewAll) {
+      return { success: false, error: 'ไม่มีสิทธิ์บันทึกคู่ Peer' };
+    }
+
+    if (options.replacePendingOnly !== false) {
+      const delRes = await supabase
+        .from('kpi_peer_assignments')
+        .delete()
+        .eq('cycle_id', cycleId)
+        .eq('status', 'pending');
+
+      if (delRes.error && isMissingSchemaError(delRes.error)) {
+        return {
+          success: false,
+          error:
+            'ยังไม่ได้รันไฟล์ Migration (supabase/migrations/20261128000001_kpi_attendance_and_peer_evaluation.sql) บน Supabase',
+        };
+      }
+    }
+
+    if (pairs.length === 0) {
+      return { success: true, insertedCount: 0 };
+    }
+
+    const rows = pairs.map((p) => ({
+      cycle_id: cycleId,
+      evaluation_id: p.evaluationId,
+      subject_personnel_id: p.subjectPersonnelId,
+      reviewer_personnel_id: p.reviewerPersonnelId,
+      relationship_type: p.relationshipType,
+      status: 'pending',
+    }));
+
+    const { error } = await supabase
+      .from('kpi_peer_assignments')
+      .upsert(rows, { onConflict: 'evaluation_id,reviewer_personnel_id', ignoreDuplicates: true });
+
+    if (error) {
+      if (isMissingSchemaError(error)) {
+        return {
+          success: false,
+          error:
+            'ยังไม่ได้รันไฟล์ Migration (supabase/migrations/20261128000001_kpi_attendance_and_peer_evaluation.sql) บน Supabase',
+        };
+      }
+      throw error;
+    }
+
+    return { success: true, insertedCount: rows.length };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function addManualPeerAssignment(params: {
+  cycleId: string;
+  evaluationId: string;
+  subjectPersonnelId: string;
+  reviewerPersonnelId: string;
+  relationshipType?: KpiPeerRelationshipType;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const supabase = getAdminClient();
+    const ctx = await resolveUserContext(supabase);
+    if (!ctx.canViewAll) {
+      return { success: false, error: 'ไม่มีสิทธิ์เพิ่มผู้ประเมิน Peer' };
+    }
+    if (params.subjectPersonnelId === params.reviewerPersonnelId) {
+      return { success: false, error: 'ไม่สามารถกำหนดให้ประเมินตนเองเป็น Peer ได้' };
+    }
+
+    const { error } = await supabase.from('kpi_peer_assignments').insert({
+      cycle_id: params.cycleId,
+      evaluation_id: params.evaluationId,
+      subject_personnel_id: params.subjectPersonnelId,
+      reviewer_personnel_id: params.reviewerPersonnelId,
+      relationship_type: params.relationshipType || 'same_department',
+      status: 'pending',
+    });
+
+    if (error) {
+      if (isMissingSchemaError(error)) {
+        return {
+          success: false,
+          error: 'ยังไม่ได้รัน Migration สร้างตาราง Peer Evaluation บน Supabase',
+        };
+      }
+      throw error;
+    }
+
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function removePeerAssignment(
+  assignmentId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const supabase = getAdminClient();
+    const ctx = await resolveUserContext(supabase);
+    if (!ctx.canViewAll) {
+      return { success: false, error: 'ไม่มีสิทธิ์ลบคู่ประเมิน Peer' };
+    }
+
+    const { error } = await supabase
+      .from('kpi_peer_assignments')
+      .delete()
+      .eq('id', assignmentId)
+      .eq('status', 'pending');
+
+    if (error) throw error;
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function getCyclePeerOverview(cycleId: string): Promise<{
+  success: boolean;
+  assignments?: KpiPeerAssignment[];
+  schemaReady?: boolean;
+  error?: string;
+}> {
+  try {
+    const supabase = getAdminClient();
+    const ctx = await resolveUserContext(supabase);
+    if (!ctx.canViewAll) {
+      return { success: false, error: 'ไม่มีสิทธิ์ดูภาพรวมการจับคู่ Peer' };
+    }
+
+    const { data: rows, error } = await supabase
+      .from('kpi_peer_assignments')
+      .select('*')
+      .eq('cycle_id', cycleId)
+      .order('assigned_at', { ascending: false });
+
+    if (error) {
+      if (isMissingSchemaError(error)) {
+        return { success: true, assignments: [], schemaReady: false };
+      }
+      throw error;
+    }
+
+    const pIds = Array.from(
+      new Set(
+        (rows || []).flatMap((r: any) => [r.subject_personnel_id, r.reviewer_personnel_id])
+      )
+    );
+    const pMap = new Map<string, any>();
+    if (pIds.length > 0) {
+      const { data: pList } = await supabase
+        .from('personnel')
+        .select('id, name_th, position_th, category, image_url')
+        .in('id', pIds);
+      for (const p of pList || []) pMap.set(p.id, p);
+    }
+
+    const mapped: KpiPeerAssignment[] = (rows || []).map((r: any) => ({
+      ...r,
+      subject: pMap.get(r.subject_personnel_id),
+      reviewer: pMap.get(r.reviewer_personnel_id),
+    }));
+
+    return { success: true, assignments: mapped, schemaReady: true };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function getMyPeerTasks(cycleId: string): Promise<{
+  success: boolean;
+  tasks?: KpiPeerAssignment[];
+  schemaReady?: boolean;
+  error?: string;
+}> {
+  try {
+    const supabase = getAdminClient();
+    const ctx = await resolveUserContext(supabase);
+    if (!ctx.personnelId) {
+      return { success: true, tasks: [], schemaReady: true };
+    }
+
+    const { data: rows, error } = await supabase
+      .from('kpi_peer_assignments')
+      .select('*')
+      .eq('cycle_id', cycleId)
+      .eq('reviewer_personnel_id', ctx.personnelId)
+      .order('status', { ascending: true })
+      .order('assigned_at', { ascending: false });
+
+    if (error) {
+      if (isMissingSchemaError(error)) {
+        return { success: true, tasks: [], schemaReady: false };
+      }
+      throw error;
+    }
+
+    const subjectIds = Array.from(new Set((rows || []).map((r: any) => r.subject_personnel_id)));
+    const pMap = new Map<string, any>();
+    if (subjectIds.length > 0) {
+      const { data: pList } = await supabase
+        .from('personnel')
+        .select('id, name_th, position_th, category, image_url')
+        .in('id', subjectIds);
+      for (const p of pList || []) pMap.set(p.id, p);
+    }
+
+    const mapped: KpiPeerAssignment[] = (rows || []).map((r: any) => ({
+      ...r,
+      subject: pMap.get(r.subject_personnel_id),
+    }));
+
+    return { success: true, tasks: mapped, schemaReady: true };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function getPeerReviewAssignmentDetail(assignmentId: string): Promise<{
+  success: boolean;
+  assignment?: KpiPeerAssignment;
+  cycle?: KpiCycle | null;
+  error?: string;
+}> {
+  try {
+    const supabase = getAdminClient();
+    const ctx = await resolveUserContext(supabase);
+
+    const { data: row, error } = await supabase
+      .from('kpi_peer_assignments')
+      .select('*')
+      .eq('id', assignmentId)
+      .single();
+
+    if (error || !row) {
+      return { success: false, error: 'ไม่พบงานประเมินเพื่อนร่วมงานที่ระบุ' };
+    }
+
+    const isOwner = ctx.personnelId && row.reviewer_personnel_id === ctx.personnelId;
+    if (!isOwner && !ctx.isAdmin) {
+      return { success: false, error: 'คุณไม่มีสิทธิ์เข้าถึงแบบประเมินเพื่อนร่วมงานรายการนี้' };
+    }
+
+    const [{ data: subject }, { data: cycle }, { data: review }] = await Promise.all([
+      supabase
+        .from('personnel')
+        .select('id, name_th, position_th, category, image_url')
+        .eq('id', row.subject_personnel_id)
+        .maybeSingle(),
+      supabase.from('kpi_cycles').select('*').eq('id', row.cycle_id).maybeSingle(),
+      supabase.from('kpi_peer_reviews').select('*').eq('assignment_id', assignmentId).maybeSingle(),
+    ]);
+
+    return {
+      success: true,
+      assignment: {
+        ...row,
+        subject: subject || undefined,
+        review: review || null,
+      } as KpiPeerAssignment,
+      cycle: (cycle as KpiCycle) || null,
+    };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function submitPeerReview(
+  assignmentId: string,
+  payload: {
+    scores: Record<string, number>;
+    strengths: string;
+    suggestions: string;
+  }
+): Promise<{ success: boolean; totalScore?: number; error?: string }> {
+  try {
+    const supabase = getAdminClient();
+    const ctx = await resolveUserContext(supabase);
+
+    const { data: assignment, error: assignErr } = await supabase
+      .from('kpi_peer_assignments')
+      .select('*')
+      .eq('id', assignmentId)
+      .single();
+
+    if (assignErr || !assignment) {
+      return { success: false, error: 'ไม่พบงานประเมินเพื่อนร่วมงาน' };
+    }
+
+    const isOwner = ctx.personnelId && assignment.reviewer_personnel_id === ctx.personnelId;
+    if (!isOwner && !ctx.isAdmin) {
+      return { success: false, error: 'คุณไม่มีสิทธิ์ส่งแบบประเมินเพื่อนร่วมงานรายการนี้' };
+    }
+
+    const requiredPeerIds = ['peer_1', 'peer_2', 'peer_3', 'peer_4'] as const;
+    for (const qid of requiredPeerIds) {
+      const val = Number(payload.scores?.[qid]);
+      if (!Number.isFinite(val) || val < 1 || val > 5) {
+        return { success: false, error: 'กรุณาให้คะแนนประเมินเพื่อนร่วมงานให้ครบทุกข้อ (1-5 คะแนน)' };
+      }
+    }
+
+    const totalScore = computePeerReviewTotalScore(payload.scores);
+    const nowIso = new Date().toISOString();
+
+    const { error: revErr } = await supabase.from('kpi_peer_reviews').upsert(
+      {
+        assignment_id: assignmentId,
+        evaluation_id: assignment.evaluation_id,
+        scores: payload.scores,
+        strengths: payload.strengths?.trim() || null,
+        suggestions: payload.suggestions?.trim() || null,
+        total_score: totalScore,
+        updated_at: nowIso,
+      },
+      { onConflict: 'assignment_id' }
+    );
+    if (revErr) throw revErr;
+
+    const { error: assignUpdErr } = await supabase
+      .from('kpi_peer_assignments')
+      .update({ status: 'submitted', submitted_at: nowIso })
+      .eq('id', assignmentId);
+    if (assignUpdErr) throw assignUpdErr;
+
+    // Recompute peer aggregate & blended final_score on kpi_evaluations
+    const [{ data: allPeerReviews }, { data: evalRow }, { data: cycleRow }] = await Promise.all([
+      supabase
+        .from('kpi_peer_reviews')
+        .select('total_score')
+        .eq('evaluation_id', assignment.evaluation_id),
+      supabase
+        .from('kpi_evaluations')
+        .select('id, status, supervisor_total_score')
+        .eq('id', assignment.evaluation_id)
+        .single(),
+      supabase
+        .from('kpi_cycles')
+        .select('supervisor_weight, peer_weight, peer_enabled, min_peer_reviews')
+        .eq('id', assignment.cycle_id)
+        .single(),
+    ]);
+
+    const peerCount = (allPeerReviews || []).length;
+    const minPeerReviews = Number(cycleRow?.min_peer_reviews ?? 2);
+    const peerAvg =
+      peerCount > 0
+        ? Number(
+            (
+              (allPeerReviews || []).reduce(
+                (acc: number, r: any) => acc + Number(r.total_score || 0),
+                0
+              ) / peerCount
+            ).toFixed(2)
+          )
+        : null;
+
+    // Only persist peer_total_score once anonymity threshold (minPeerReviews) is reached
+    const evalUpdate: Record<string, any> = {
+      peer_total_score: peerCount >= minPeerReviews ? peerAvg : null,
+      peer_review_count: peerCount,
+      updated_at: nowIso,
+    };
+
+    if (evalRow?.status === 'completed' && evalRow.supervisor_total_score !== null) {
+      const blended = blendSupervisorAndPeerScore({
+        supervisorScore: Number(evalRow.supervisor_total_score),
+        peerScore: peerAvg,
+        peerCount,
+        minPeerReviews,
+        supervisorWeight: Number(cycleRow?.supervisor_weight ?? 85),
+        peerWeight: Number(cycleRow?.peer_weight ?? 15),
+        peerEnabled: cycleRow?.peer_enabled !== false,
+      });
+      evalUpdate.final_score = blended.finalScore;
+      evalUpdate.final_grade = blended.finalGrade;
+    }
+
+    const { error: evalUpdErr } = await supabase
+      .from('kpi_evaluations')
+      .update(evalUpdate)
+      .eq('id', assignment.evaluation_id);
+    if (evalUpdErr) throw evalUpdErr;
+
+    return { success: true, totalScore };
+  } catch (err: any) {
+    return { success: false, error: err.message };
   }
 }

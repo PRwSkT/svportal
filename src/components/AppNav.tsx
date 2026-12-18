@@ -125,7 +125,6 @@ export function AppNav() {
     { id: 'esar_governance', href: '/admin/governance', label: language === 'th' ? 'ธรรมาภิบาล & รายงาน e-SAR' : 'Governance & e-SAR', category: dict.nav.hrAdmin, icon: ShieldCheck, colorClass: 'text-indigo-600 bg-indigo-50 border-indigo-200' },
     // PR & Communications
     { id: 'parent_communications', href: '/admin/communications', label: language === 'th' ? 'ศูนย์สื่อสารครู-ผู้ปกครอง (2-Way)' : 'Parent-Teacher Comms', category: dict.nav.pr, icon: MessageCircle, colorClass: 'text-[#7B1C3E] bg-[#7B1C3E]/10 border-[#7B1C3E]/20' },
-    { id: 'parents_portal_preview', href: '/parents', label: language === 'th' ? 'Parents Portal (PWA ผู้ปกครอง)' : 'Parents Portal PWA', category: dict.nav.pr, icon: Smartphone, colorClass: 'text-amber-700 bg-amber-50 border-amber-200' },
     { id: 'admin_notifications', href: '/admin/notifications', label: language === 'th' ? 'ระบบแจ้งเตือน AI' : 'AI Notifications', category: dict.nav.pr, icon: Bell, colorClass: 'text-rose-600 bg-rose-50 border-rose-200' },
     { id: 'admin_website', href: '/admin/website', label: dict.nav.adminWebsite, category: dict.nav.pr, icon: Globe, colorClass: 'text-sky-600 bg-sky-50 border-sky-200' },
     { id: 'post_assistant', href: '/post-assistant', label: dict.nav.postAssistant, category: dict.nav.pr, icon: Sparkles, colorClass: 'text-indigo-600 bg-indigo-50 border-indigo-200' },
@@ -417,25 +416,6 @@ export function AppNav() {
                       <span className="text-[10px] font-bold text-sky-600 bg-sky-100/80 dark:bg-sky-900/60 dark:text-sky-300 px-2 py-0.5 rounded-md shrink-0">
                         Active
                       </span>
-                    </Link>
-
-                    {/* Parents Portal Link */}
-                    <Link
-                      href="/parents"
-                      onClick={() => setIsUserMenuOpen(false)}
-                      className="flex items-center gap-2.5 p-2.5 rounded-xl hover:bg-amber-50 dark:hover:bg-amber-950/40 text-slate-700 dark:text-slate-200 hover:text-amber-800 dark:hover:text-amber-300 transition-colors"
-                    >
-                      <div className="w-7 h-7 rounded-lg bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 flex items-center justify-center shrink-0">
-                        <Smartphone className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold leading-tight truncate">
-                          Parents Portal (PWA)
-                        </p>
-                        <p className="text-[10px] text-slate-400 truncate">
-                          {language === 'th' ? 'ระบบผู้ปกครอง' : 'Parent Web App'}
-                        </p>
-                      </div>
                     </Link>
 
                     {/* If Admin: User Management */}

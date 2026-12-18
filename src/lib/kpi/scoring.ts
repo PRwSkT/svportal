@@ -87,6 +87,15 @@ export function calculateKpiScoreSummaries(evaluation: KpiEvaluation): {
   };
 }
 
+function escapeHtml(raw: unknown): string {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function generateAnonymousKpiEmailHtml(evaluation: KpiEvaluation): string {
   const isStaff = evaluation.personnel?.category === 'staff';
   const namePrefix = isStaff ? 'คุณ' : 'คุณครู';
@@ -94,26 +103,36 @@ export function generateAnonymousKpiEmailHtml(evaluation: KpiEvaluation): string
   const position = evaluation.personnel?.position_th || (isStaff ? 'เจ้าหน้าที่/พนักงาน' : 'ครูผู้สอน');
   const cycleTitle = evaluation.cycle?.title || 'การประเมินผลการปฏิบัติงาน';
   const { sections, selfTotal, supervisorTotal, finalGrade } = calculateKpiScoreSummaries(evaluation);
+  const effectiveFinalScore =
+    evaluation.final_score !== null && evaluation.final_score !== undefined
+      ? Number(evaluation.final_score)
+      : supervisorTotal;
+  const effectiveFinalGrade = evaluation.final_grade || finalGrade;
+  const minPeerReviews = evaluation.cycle?.min_peer_reviews ?? 2;
+  const peerUnlocked =
+    Boolean(evaluation.peer_review_count && evaluation.peer_review_count >= minPeerReviews) &&
+    evaluation.peer_total_score !== null &&
+    evaluation.peer_total_score !== undefined;
 
   const gradeBadgeBg =
-    finalGrade === 'A'
+    effectiveFinalGrade === 'A'
       ? '#059669' // Emerald
-      : finalGrade === 'B+'
+      : effectiveFinalGrade === 'B+'
       ? '#2563EB' // Blue
-      : finalGrade === 'B'
+      : effectiveFinalGrade === 'B'
       ? '#4F46E5' // Indigo
-      : finalGrade === 'C'
+      : effectiveFinalGrade === 'C'
       ? '#D97706' // Amber
       : '#DC2626'; // Red
 
   const gradeNameTh =
-    finalGrade === 'A'
+    effectiveFinalGrade === 'A'
       ? 'ระดับดีเด่น (Outstanding)'
-      : finalGrade === 'B+'
+      : effectiveFinalGrade === 'B+'
       ? 'ระดับดีมาก (Very Good)'
-      : finalGrade === 'B'
+      : effectiveFinalGrade === 'B'
       ? 'ระดับดี (Good)'
-      : finalGrade === 'C'
+      : effectiveFinalGrade === 'C'
       ? 'ระดับพอใช้ (Fair)'
       : 'ต้องปรับปรุง (Needs Improvement)';
 
@@ -122,7 +141,7 @@ export function generateAnonymousKpiEmailHtml(evaluation: KpiEvaluation): string
       (s) => `
     <tr style="border-bottom: 1px solid #E2E8F0;">
       <td style="padding: 12px 14px; font-size: 13px; color: #1E293B; font-weight: 500;">
-        ${s.sectionTitle}
+        ${escapeHtml(s.sectionTitle)}
         <span style="display: block; font-size: 11px; color: #64748B;">น้ำหนัก ${s.weight}%</span>
       </td>
       <td style="padding: 12px 14px; font-size: 13px; text-align: center; color: #475569;">
@@ -177,13 +196,13 @@ export function generateAnonymousKpiEmailHtml(evaluation: KpiEvaluation): string
                 <tr>
                   <td>
                     <div style="font-size: 18px; font-weight: 700; color: #0F172A; margin-bottom: 4px;">
-                      เรียน ${namePrefix} ${personnelName}
+                      เรียน ${namePrefix} ${escapeHtml(personnelName)}
                     </div>
                     <div style="font-size: 13px; color: #64748B;">
-                      ตำแหน่ง: <span style="font-weight: 600; color: #334155;">${position}</span>
+                      ตำแหน่ง: <span style="font-weight: 600; color: #334155;">${escapeHtml(position)}</span>
                     </div>
                     <div style="font-size: 13px; color: #64748B; margin-top: 2px;">
-                      รอบการประเมิน: <span style="font-weight: 600; color: #7B1C3E;">${cycleTitle}</span>
+                      รอบการประเมิน: <span style="font-weight: 600; color: #7B1C3E;">${escapeHtml(cycleTitle)}</span>
                     </div>
                   </td>
                 </tr>
@@ -197,15 +216,19 @@ export function generateAnonymousKpiEmailHtml(evaluation: KpiEvaluation): string
                       ผลการประเมินรวมประจำรอบ
                     </div>
                     <div style="display: inline-block; background-color: ${gradeBadgeBg}; color: #FFFFFF; font-size: 26px; font-weight: 900; padding: 6px 24px; border-radius: 14px; margin-bottom: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.12);">
-                      เกรด ${finalGrade}
+                      เกรด ${effectiveFinalGrade}
                     </div>
                     <div style="font-size: 15px; font-weight: 700; color: #1E293B; margin-bottom: 4px;">
                       ${gradeNameTh}
                     </div>
                     <div style="font-size: 13px; color: #475569;">
-                      คะแนนประเมินสรุป: <strong style="color: #7B1C3E; font-size: 15px;">${supervisorTotal.toFixed(2)}%</strong> 
+                      คะแนนประเมินสรุป: <strong style="color: #7B1C3E; font-size: 15px;">${effectiveFinalScore.toFixed(2)}%</strong> 
                       <span style="color: #94A3B8; margin: 0 6px;">•</span>
-                      คะแนนประเมินตนเอง: <strong>${selfTotal.toFixed(2)}%</strong>
+                      คะแนนประเมินตนเอง: <strong>${selfTotal.toFixed(2)}%</strong>${
+                        peerUnlocked
+                          ? `<span style="color: #94A3B8; margin: 0 6px;">•</span>เพื่อนร่วมงาน (360°): <strong>${Number(evaluation.peer_total_score).toFixed(1)}%</strong>`
+                          : ''
+                      }
                     </div>
                   </td>
                 </tr>
@@ -238,7 +261,7 @@ export function generateAnonymousKpiEmailHtml(evaluation: KpiEvaluation): string
                   จุดเด่นและข้อชื่นชมจากคณะกรรมการประเมิน:
                 </div>
                 <div style="font-size: 13px; color: #047857; line-height: 1.6; white-space: pre-wrap;">
-${evaluation.supervisor_strengths}
+${escapeHtml(evaluation.supervisor_strengths)}
                 </div>
               </div>`
                   : ''
@@ -252,7 +275,7 @@ ${evaluation.supervisor_strengths}
                   ข้อเสนอแนะเพื่อการพัฒนาและต่อยอด (Continuous Growth):
                 </div>
                 <div style="font-size: 13px; color: #1D4ED8; line-height: 1.6; white-space: pre-wrap;">
-${evaluation.supervisor_improvements}
+${escapeHtml(evaluation.supervisor_improvements)}
                 </div>
               </div>`
                   : ''
@@ -266,7 +289,7 @@ ${evaluation.supervisor_improvements}
                   สรุปความเห็นภาพรวม:
                 </div>
                 <div style="font-size: 13px; color: #475569; line-height: 1.6; white-space: pre-wrap;">
-${evaluation.supervisor_overall_comment}
+${escapeHtml(evaluation.supervisor_overall_comment)}
                 </div>
               </div>`
                   : ''

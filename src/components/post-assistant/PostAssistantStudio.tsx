@@ -11,6 +11,7 @@ import {
   assembleInstagramCaption,
 } from '@/lib/post-assistant/brand-glossary';
 import {
+  DEFAULT_COVER_DESIGN,
   renderAiThumbnail,
   renderBrandCoverPreviews,
 } from '@/lib/post-assistant/canvas-renderer';
@@ -25,6 +26,7 @@ import {
   AIGenerateResponse,
   ActivityBrief,
   BrandId,
+  CoverDesignConfig,
   CoverHeadline,
   FocalPoint,
   MediaMode,
@@ -71,7 +73,7 @@ function createEmptyCaptions(): StructuredCaptions {
       fb_zh: '',
       ig_en: '',
       hashtags: ['#Somkidvittaya', '#SomkidvittayaSchool'],
-      signature_en: 'Experience creates confidence.',
+      signature_en: '',
     },
     website: {
       title: { th: '', en: '', zh: '' },
@@ -136,13 +138,32 @@ export function PostAssistantStudio() {
   const [photos, setPhotos] = useState<StudioPhotoItem[]>([]);
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
+  const [customGraphicFile, setCustomGraphicFile] = useState<File | null>(null);
+
+  const coverDesign: CoverDesignConfig = useMemo(
+    () => ({
+      ...DEFAULT_COVER_DESIGN,
+      ...(channels.coverDesign || {}),
+    }),
+    [channels.coverDesign]
+  );
+
+  const handleChangeCoverDesign = useCallback((next: CoverDesignConfig) => {
+    setChannels((prev) => ({
+      ...prev,
+      coverDesign: next,
+    }));
+  }, []);
 
   const [enableResearch, setEnableResearch] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isCuratingPhotos, setIsCuratingPhotos] = useState(false);
+  const [curateProgressText, setCurateProgressText] = useState('');
   const [isTranslating, setIsTranslating] = useState(false);
   const [refiningPreset, setRefiningPreset] = useState<RefinePreset | null>(null);
   const [aiResultMeta, setAiResultMeta] = useState<{
     coverReasonTh?: string;
+    designReasonTh?: string;
     observedMoments?: string[];
     quality?: AIGenerateResponse['quality'];
     gradeWarnings?: string[];
@@ -210,10 +231,12 @@ export function PostAssistantStudio() {
           const parsed = await safeReadJson<{ draft?: SocialPostRecord }>(res);
           if (parsed.ok && parsed.data?.draft) {
             const serverDraft = parsed.data.draft;
-            const hasSocialPublished = Boolean(serverDraft.fb_post_id || serverDraft.ig_media_id);
+            const hasAnyPublished = Boolean(
+              serverDraft.fb_post_id || serverDraft.ig_media_id || serverDraft.website_news_id
+            );
             const hasErrors = Object.keys(serverDraft.channel_errors || {}).length > 0;
             const serverCompleted =
-              serverDraft.status === 'published' || (hasSocialPublished && !hasErrors);
+              serverDraft.status === 'published' || (hasAnyPublished && !hasErrors);
 
             if (serverCompleted) {
               const localTitle = (snap.brief?.activityName || '').trim();
@@ -260,7 +283,9 @@ export function PostAssistantStudio() {
 
   // Autosave to IndexedDB + Supabase draft (debounced)
   useEffect(() => {
-    if (publishedInfo?.status === 'published') return;
+    if (publishedInfo?.status === 'published') {
+      return;
+    }
     const timer = setTimeout(async () => {
       const hasAnyInput =
         Boolean(brief.activityName.trim()) ||
@@ -327,6 +352,9 @@ export function PostAssistantStudio() {
           file: leadPhoto.file,
           headline: BRAND_PROFILES[brand].supportsCoverHeadline ? coverHeadline : null,
           focalPoint: leadPhoto.focalPoint,
+          rotationDeg: leadPhoto.rotationDeg,
+          design: coverDesign,
+          customGraphicFile,
         });
         if (cancelled) return;
         const nextFbUrl = URL.createObjectURL(fbBlob);
@@ -350,7 +378,7 @@ export function PostAssistantStudio() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [brand, mediaMode, leadPhoto, coverHeadline]);
+  }, [brand, mediaMode, leadPhoto, coverHeadline, coverDesign, customGraphicFile]);
 
   const effectiveFbPreviewUrl = mediaMode === 'photo' && leadPhoto ? fbPreviewUrl : null;
   const effectiveIgPreviewUrl = mediaMode === 'photo' && leadPhoto ? igPreviewUrl : null;
@@ -383,10 +411,7 @@ export function PostAssistantStudio() {
   }, [draftId, createFreshDraftId]);
 
   const detachPublishedDraftIfNeeded = useCallback(() => {
-    if (
-      publishedInfo &&
-      (publishedInfo.status === 'published' || publishedInfo.fbPostId || publishedInfo.igMediaId)
-    ) {
+    if (publishedInfo?.status === 'published') {
       setDraftId(null);
       setPublishedInfo(null);
     }
@@ -501,7 +526,10 @@ export function PostAssistantStudio() {
     try {
       const isCompletedDraft = Boolean(
         publishedInfo &&
-          (publishedInfo.status === 'published' || publishedInfo.fbPostId || publishedInfo.igMediaId)
+          (publishedInfo.status === 'published' ||
+            publishedInfo.fbPostId ||
+            publishedInfo.igMediaId ||
+            publishedInfo.websiteNewsId)
       );
       let currentDraftId = isCompletedDraft ? null : draftId;
       if (isCompletedDraft) {
@@ -560,6 +588,20 @@ export function PostAssistantStudio() {
         setCoverHeadline(data.cover_headline);
       }
 
+      if (brand === 'main' && mediaMode === 'photo' && data.design_recommendation) {
+        const rec = data.design_recommendation;
+        setChannels((prev) => ({
+          ...prev,
+          coverDesign: {
+            ...DEFAULT_COVER_DESIGN,
+            ...(prev.coverDesign || {}),
+            collageLayout: rec.collage_layout,
+            coverStyle: rec.cover_style,
+            ciTheme: rec.ci_theme,
+          },
+        }));
+      }
+
       setCaptions({
         social: data.social,
         website: data.website,
@@ -572,6 +614,7 @@ export function PostAssistantStudio() {
 
       setAiResultMeta({
         coverReasonTh: data.cover_reason_th,
+        designReasonTh: data.design_recommendation?.design_reason_th,
         observedMoments: data.observed_micro_moments,
         quality: data.quality,
         gradeWarnings: data.grade_warnings,
@@ -585,34 +628,111 @@ export function PostAssistantStudio() {
         const keptSet = new Set(keptOriginalIndices);
         const sampledSet = new Set(sampledIndices);
 
+        const adjBySampledIdx = new Map(
+          (data.photo_adjustments || []).map((a) => [a.index, a])
+        );
         const reordered: StudioPhotoItem[] = [];
-        keptOriginalIndices.forEach((origIdx, pos) => {
+        data.ordered_image_indices.forEach((sampledIdx, pos) => {
+          const origIdx = sampledIndices[sampledIdx];
+          if (typeof origIdx !== 'number') return;
           const item = candidatePhotos[origIdx];
           if (!item) return;
+          const adj = adjBySampledIdx.get(sampledIdx);
           reordered.push({
             ...item,
             aiRejected: false,
-            focalPoint: pos === 0 ? data.cover_focal_point : item.focalPoint,
+            focalPoint:
+              pos === 0
+                ? data.cover_focal_point
+                : adj
+                  ? { x: adj.focal_x, y: adj.focal_y }
+                  : item.focalPoint,
+            rotationDeg: adj ? adj.rotation_deg : item.rotationDeg,
           });
         });
 
-        // Keep any unsampled items (when >25 uploaded)
-        candidatePhotos.forEach((item, origIdx) => {
-          if (!sampledSet.has(origIdx)) {
-            reordered.push({ ...item, aiRejected: false });
+        // Continue curating remaining photos (>25) in batches of 25 via /api/post-assistant/ai/curate-photos
+        const remainingItems = candidatePhotos.filter((_, origIdx) => !sampledSet.has(origIdx));
+        const extraKept: StudioPhotoItem[] = [];
+        const extraRejected: StudioPhotoItem[] = [];
+
+        if (remainingItems.length > 0) {
+          const BATCH_SIZE = 25;
+          const totalExtraBatches = Math.ceil(remainingItems.length / BATCH_SIZE);
+          setIsCuratingPhotos(true);
+          try {
+            for (let b = 0; b < totalExtraBatches; b++) {
+              if (b > 0) await new Promise((r) => setTimeout(r, 1200));
+              const slice = remainingItems.slice(b * BATCH_SIZE, (b + 1) * BATCH_SIZE);
+              setCurateProgressText(`ชุดที่ ${b + 2}/${totalExtraBatches + 1}`);
+              const batchThumbs: string[] = [];
+              for (const it of slice) {
+                batchThumbs.push(await renderAiThumbnail(it.file));
+              }
+              const batchRes = await fetch('/api/post-assistant/ai/curate-photos', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  imagesBase64: batchThumbs,
+                  activityName: brief.activityName,
+                }),
+              });
+              if (batchRes.status === 429) {
+                for (let rem = b; rem < totalExtraBatches; rem++) {
+                  const remSlice = remainingItems.slice(rem * BATCH_SIZE, (rem + 1) * BATCH_SIZE);
+                  for (const it of remSlice) extraKept.push({ ...it, aiRejected: false });
+                }
+                toast.warning(isThai ? 'AI ติดลิมิตชั่วคราว ระบบเก็บภาพชุดที่เหลือไว้ให้ครบแล้ว' : 'Rate limit reached; remaining photos kept');
+                break;
+              }
+              const batchParsed = await safeReadJson<{
+                data?: {
+                  kept_indices: number[];
+                  adjustments: Array<{ index: number; focal_x: number; focal_y: number; rotation_deg: number }>;
+                };
+              }>(batchRes);
+              if (batchParsed.ok && batchParsed.data?.data) {
+                const { kept_indices, adjustments } = batchParsed.data.data;
+                const keptBatchSet = new Set(kept_indices);
+                const adjMap = new Map((adjustments || []).map((a) => [a.index, a]));
+                for (const idx of kept_indices) {
+                  const it = slice[idx];
+                  if (!it) continue;
+                  const adj = adjMap.get(idx);
+                  extraKept.push({
+                    ...it,
+                    aiRejected: false,
+                    focalPoint: adj ? { x: adj.focal_x, y: adj.focal_y } : it.focalPoint,
+                    rotationDeg: adj ? adj.rotation_deg : it.rotationDeg,
+                  });
+                }
+                slice.forEach((it, idx) => {
+                  if (!keptBatchSet.has(idx)) {
+                    extraRejected.push({ ...it, aiRejected: true });
+                  }
+                });
+              } else {
+                // Graceful fallback if batch call fails: keep slice untouched
+                for (const it of slice) extraKept.push({ ...it, aiRejected: false });
+              }
+            }
+          } finally {
+            setIsCuratingPhotos(false);
+            setCurateProgressText('');
           }
-        });
+        }
 
         // Put AI-rejected items in tray (restorable!)
+        const batch1Rejected: StudioPhotoItem[] = [];
         candidatePhotos.forEach((item, origIdx) => {
           if (sampledSet.has(origIdx) && !keptSet.has(origIdx)) {
-            reordered.push({ ...item, aiRejected: true });
+            batch1Rejected.push({ ...item, aiRejected: true });
           }
         });
 
         // Preserve manually excluded photos
         const manualExcluded = photos.filter((p) => p.excluded);
-        setPhotos([...reordered, ...manualExcluded]);
+        setPhotos([...reordered, ...extraKept, ...batch1Rejected, ...extraRejected, ...manualExcluded]);
       }
 
       setMobilePane('preview');
@@ -628,6 +748,81 @@ export function PostAssistantStudio() {
     }
   };
 
+  const handleCurateAllPhotos = async () => {
+    const candidatePhotos = photos.filter((p) => !p.excluded);
+    if (candidatePhotos.length === 0) return;
+
+    setIsCuratingPhotos(true);
+    try {
+      const BATCH_SIZE = 25;
+      const totalBatches = Math.ceil(candidatePhotos.length / BATCH_SIZE);
+      const allKept: StudioPhotoItem[] = [];
+      const allRejected: StudioPhotoItem[] = [];
+
+      for (let b = 0; b < totalBatches; b++) {
+        if (b > 0) await new Promise((r) => setTimeout(r, 1200));
+        const slice = candidatePhotos.slice(b * BATCH_SIZE, (b + 1) * BATCH_SIZE);
+        setCurateProgressText(totalBatches > 1 ? `ชุด ${b + 1}/${totalBatches}` : 'กำลังคัด...');
+        const thumbs: string[] = [];
+        for (const it of slice) {
+          thumbs.push(await renderAiThumbnail(it.file));
+        }
+
+        const res = await fetch('/api/post-assistant/ai/curate-photos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            imagesBase64: thumbs,
+            activityName: brief.activityName,
+          }),
+        });
+        const parsed = await safeReadJson<{
+          data?: {
+            kept_indices: number[];
+            adjustments: Array<{ index: number; focal_x: number; focal_y: number; rotation_deg: number }>;
+          };
+        }>(res);
+        if (!parsed.ok || !parsed.data?.data) {
+          throw new Error(parsed.errorMessage || 'Photo curation failed');
+        }
+
+        const { kept_indices, adjustments } = parsed.data.data;
+        const keptSet = new Set(kept_indices);
+        const adjMap = new Map((adjustments || []).map((a) => [a.index, a]));
+
+        for (const idx of kept_indices) {
+          const it = slice[idx];
+          if (!it) continue;
+          const adj = adjMap.get(idx);
+          allKept.push({
+            ...it,
+            aiRejected: false,
+            focalPoint: adj ? { x: adj.focal_x, y: adj.focal_y } : it.focalPoint,
+            rotationDeg: adj ? adj.rotation_deg : it.rotationDeg,
+          });
+        }
+        slice.forEach((it, idx) => {
+          if (!keptSet.has(idx)) {
+            allRejected.push({ ...it, aiRejected: true });
+          }
+        });
+      }
+
+      const manualExcluded = photos.filter((p) => p.excluded);
+      setPhotos([...allKept, ...allRejected, ...manualExcluded]);
+      toast.success(
+        isThai
+          ? `AI คัดรูปเสร็จสิ้น: เก็บ ${allKept.length} ภาพ · คัดออก ${allRejected.length} ภาพ`
+          : `Curated: ${allKept.length} kept, ${allRejected.length} rejected`
+      );
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Photo curation failed');
+    } finally {
+      setIsCuratingPhotos(false);
+      setCurateProgressText('');
+    }
+  };
+
   const handleTranslateFromThai = async () => {
     if (!captions.social.fb_th.trim()) return;
     setIsTranslating(true);
@@ -639,6 +834,7 @@ export function PostAssistantStudio() {
           thaiText: captions.social.fb_th,
           websiteTitleTh: captions.website.title.th,
           websiteBodyTh: captions.website.body.th,
+          coverHeadline,
         }),
       });
       const parsed = await safeReadJson<{
@@ -697,6 +893,7 @@ export function PostAssistantStudio() {
           preset,
           social: captions.social,
           brief,
+          coverHeadline,
         }),
       });
       const parsed = await safeReadJson<{ data?: { social?: SocialCaptions } }>(res);
@@ -724,10 +921,16 @@ export function PostAssistantStudio() {
       const igCap = assembleInstagramCaption(brand, captions.social);
       const zipBlob = await exportPostAssetsZip({
         brand,
-        items: activePhotos.map((p) => ({ file: p.file, focalPoint: p.focalPoint })),
+        items: activePhotos.map((p) => ({
+          file: p.file,
+          focalPoint: p.focalPoint,
+          rotationDeg: p.rotationDeg,
+        })),
         headline: BRAND_PROFILES[brand].supportsCoverHeadline ? coverHeadline : null,
         fbCaption: fbCap,
         igCaption: igCap,
+        design: coverDesign,
+        customGraphicFile,
         includeWebsiteCleanWebp: brand === 'main',
       });
       triggerBlobDownload(zipBlob, `SomkidPost_${Date.now()}.zip`);
@@ -745,6 +948,7 @@ export function PostAssistantStudio() {
       return [];
     });
     handleSelectVideo(null);
+    setCustomGraphicFile(null);
     setDraftId(null);
     setPublishedInfo(null);
     setBrief(createEmptyBrief());
@@ -855,6 +1059,9 @@ export function PostAssistantStudio() {
             onRestoreRejected={handleRestoreRejected}
             onRemovePhoto={handleRemovePhoto}
             onUpdateFocalPoint={handleUpdateFocalPoint}
+            onCurateWithAI={handleCurateAllPhotos}
+            isCuratingPhotos={isCuratingPhotos}
+            curateProgressText={curateProgressText}
             videoFile={videoFile}
             videoPreviewUrl={videoPreviewUrl}
             onSelectVideo={handleSelectVideo}
@@ -881,10 +1088,16 @@ export function PostAssistantStudio() {
               brand={brand}
               fbPreviewUrl={effectiveFbPreviewUrl}
               igPreviewUrl={effectiveIgPreviewUrl}
+              subPhotoPreviewUrls={activePhotos.slice(1, 5).map((p) => p.previewUrl)}
               isRenderingCovers={isRenderingCovers}
               headline={coverHeadline}
               onChangeHeadline={setCoverHeadline}
+              coverDesign={coverDesign}
+              onChangeCoverDesign={handleChangeCoverDesign}
+              customGraphicName={customGraphicFile?.name || null}
+              onSelectCustomGraphic={setCustomGraphicFile}
               coverReasonTh={aiResultMeta.coverReasonTh}
+              designReasonTh={aiResultMeta.designReasonTh}
               observedMoments={aiResultMeta.observedMoments}
               quality={aiResultMeta.quality}
               gradeWarnings={aiResultMeta.gradeWarnings}
@@ -963,6 +1176,10 @@ export function PostAssistantStudio() {
         photos={photos}
         videoFile={videoFile}
         headline={coverHeadline}
+        coverDesign={coverDesign}
+        customGraphicFile={customGraphicFile}
+        fbPreviewUrl={effectiveFbPreviewUrl}
+        igPreviewUrl={effectiveIgPreviewUrl}
         captions={captions}
         channels={channels}
         onChangeChannels={setChannels}
@@ -971,11 +1188,11 @@ export function PostAssistantStudio() {
         onPublishedSuccess={(summary) => {
           setPublishedInfo((prev) => ({
             status: summary.allSelectedSucceeded ? 'published' : 'partial',
-            fbPostId: summary.fbPermalink ? summary.fbPermalink : prev?.fbPostId || null,
+            fbPostId: summary.fbPostId || summary.fbPermalink || prev?.fbPostId || null,
             fbPermalink: summary.fbPermalink || prev?.fbPermalink || null,
-            igMediaId: summary.igPermalink ? summary.igPermalink : prev?.igMediaId || null,
+            igMediaId: summary.igMediaId || summary.igPermalink || prev?.igMediaId || null,
             igPermalink: summary.igPermalink || prev?.igPermalink || null,
-            websiteNewsId: summary.webSlug ? summary.webSlug : prev?.websiteNewsId || null,
+            websiteNewsId: summary.webNewsId || summary.webSlug || prev?.websiteNewsId || null,
           }));
           if (summary.allSelectedSucceeded) {
             void clearLocalAutosave();

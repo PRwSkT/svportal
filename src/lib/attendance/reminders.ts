@@ -158,20 +158,28 @@ export async function dispatchAttendanceReminders(params: {
   if (testUserId) {
     candidateUserIds = [testUserId];
   } else {
-    const [usersRes, todayAttRes] = await Promise.all([
+    const [usersRes, todayAttRes, subscribedUsersRes] = await Promise.all([
       admin
         .from('app_users')
         .select('id, role, is_active')
-        .eq('is_active', true)
-        .in('role', TARGET_STAFF_ROLES),
+        .eq('is_active', true),
       admin
         .from('attendance_records')
         .select('user_id, check_in_time, check_out_time')
         .eq('date', todayBangkok),
+      admin
+        .from('user_push_subscriptions')
+        .select('user_id'),
     ]);
 
     if (usersRes.error) throw usersRes.error;
     if (todayAttRes.error) throw todayAttRes.error;
+
+    const subscribedUserIds = new Set(
+      (subscribedUsersRes.data || [])
+        .map((s: any) => s.user_id)
+        .filter((id: unknown): id is string => typeof id === 'string')
+    );
 
     const attByUser = new Map<
       string,
@@ -185,6 +193,10 @@ export async function dispatchAttendanceReminders(params: {
     }
 
     for (const u of usersRes.data || []) {
+      const isTargetRole = TARGET_STAFF_ROLES.includes(u.role);
+      const isOptedInStaff = subscribedUserIds.has(u.id);
+      if (!isTargetRole && !isOptedInStaff) continue;
+
       const rec = attByUser.get(u.id);
       if (template.kind === 'check_in') {
         // Send only if user has NO record today (neither checked in nor marked on leave)

@@ -8,15 +8,23 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const thaiText = typeof body?.thaiText === 'string' ? body.thaiText.trim() : '';
+    const thaiText = typeof body?.thaiText === 'string' ? body.thaiText.trim().slice(0, 10_000) : '';
     if (!thaiText) {
       return NextResponse.json({ error: 'thaiText is required' }, { status: 400 });
     }
 
     const result = await translateCaptionFromThai({
       thaiText,
-      websiteTitleTh: typeof body?.websiteTitleTh === 'string' ? body.websiteTitleTh : undefined,
-      websiteBodyTh: typeof body?.websiteBodyTh === 'string' ? body.websiteBodyTh : undefined,
+      websiteTitleTh: typeof body?.websiteTitleTh === 'string' ? body.websiteTitleTh.slice(0, 500) : undefined,
+      websiteBodyTh: typeof body?.websiteBodyTh === 'string' ? body.websiteBodyTh.slice(0, 10_000) : undefined,
+      coverHeadline:
+        body?.coverHeadline && typeof body.coverHeadline === 'object'
+          ? {
+              headline: typeof body.coverHeadline.headline === 'string' ? body.coverHeadline.headline : undefined,
+              subhead: typeof body.coverHeadline.subhead === 'string' ? body.coverHeadline.subhead : undefined,
+              detail: typeof body.coverHeadline.detail === 'string' ? body.coverHeadline.detail : undefined,
+            }
+          : undefined,
     });
 
     return NextResponse.json({ success: true, data: result });

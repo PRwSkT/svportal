@@ -1,6 +1,13 @@
 export const LATE_CUTOFF_TIME = '07:30';
 export const EARLY_LEAVE_TIME = '17:00';
 export const MIN_CHECKOUT_ELAPSED_MINUTES = 15;
+export const STANDARD_DAILY_WORK_MINUTES = 570; // 07:30 - 17:00 (9.5 hours)
+export const EARLIEST_COUNTED_CHECKIN_MINUTES = 390; // 06:30 BKK floor
+
+export const ATTENDANCE_COMPOSITE_WEIGHTS = {
+  discipline: 0.7,
+  hours: 0.3,
+} as const;
 
 export const ATTENDANCE_SCORE_PENALTIES = {
   absent: 5,
@@ -45,6 +52,7 @@ export interface DailyAttendanceLogItem {
   date: string;
   checkInTime: string | null;
   checkOutTime: string | null;
+  workedMinutes: number;
   isLate: boolean;
   isEarlyLeave: boolean;
   isMissingCheckout: boolean;
@@ -63,8 +71,32 @@ export interface UserMonthlyStats {
   earlyLeaveCount: number;
   avgCheckInMinutes: number | null;
   avgCheckInTime: string | null;
+  totalWorkedMinutes: number;
+  totalWorkedHours: number;
+  expectedWorkedHours: number;
+  avgDailyWorkedHours: number | null;
+  disciplineScore: number;
+  hoursScore: number;
   score: number;
+  currentOnTimeStreak: number;
+  bestOnTimeStreak: number;
   dailyLogs: DailyAttendanceLogItem[];
+}
+
+export interface TopPodiumEntry {
+  rank: number;
+  displayName: string;
+  score: number;
+  totalWorkedHours: number;
+  streak: number;
+  isCurrentUser: boolean;
+}
+
+export interface AttendanceBadgeItem {
+  id: 'early_bird' | 'streak_master' | 'zero_absent' | 'full_hours' | 'top_podium';
+  title: string;
+  hint: string;
+  unlocked: boolean;
 }
 
 export interface ZScoreClassification {
@@ -87,10 +119,18 @@ export interface SchoolAttendanceSummaryResponse {
     schoolSd: number;
     zScore: number;
     percentile: number;
+    rank: number | null;
     schoolAvgCheckInMinutes: number | null;
     schoolAvgCheckInTime: string | null;
     schoolCheckInSdMinutes: number | null;
     classification: ZScoreClassification;
+  };
+  gamification: {
+    podium: TopPodiumEntry[];
+    nextRankTarget: number | null;
+    gapToNextRank: number | null;
+    leadOverSecond: number | null;
+    badges: AttendanceBadgeItem[];
   };
   cutoffs: {
     lateCutoffTime: string;
@@ -235,6 +275,9 @@ export function computeUserMonthlyStats(
   let leaveCount = 0;
   let missingCheckoutCount = 0;
   let earlyLeaveCount = 0;
+  let totalWorkedMinutes = 0;
+  let daysWithHoursCount = 0;
+  let todayCompletedForHours = false;
   const checkInMinutesList: number[] = [];
   const dailyLogs: DailyAttendanceLogItem[] = [];
 
@@ -256,6 +299,7 @@ export function computeUserMonthlyStats(
           date: dateStr,
           checkInTime: null,
           checkOutTime: null,
+          workedMinutes: 0,
           isLate: false,
           isEarlyLeave: false,
           isMissingCheckout: false,
@@ -277,6 +321,7 @@ export function computeUserMonthlyStats(
         date: dateStr,
         checkInTime: null,
         checkOutTime: null,
+        workedMinutes: 0,
         isLate: false,
         isEarlyLeave: false,
         isMissingCheckout: false,
@@ -292,6 +337,21 @@ export function computeUserMonthlyStats(
     const late = isLateCheckIn(rec.check_in_time);
     const earlyLeave = isEarlyCheckOut(rec.check_out_time);
     const missingCheckout = dateStr < todayBangkok && hasIn && !hasOut;
+
+    let workedMinutes = 0;
+    if (hasIn && hasOut && rec.check_in_time && rec.check_out_time) {
+      const inMin = Math.max(
+        EARLIEST_COUNTED_CHECKIN_MINUTES,
+        getBangkokMinutesOfDay(rec.check_in_time)
+      );
+      const outMin = getBangkokMinutesOfDay(rec.check_out_time);
+      workedMinutes = Math.max(0, outMin - inMin);
+      totalWorkedMinutes += workedMinutes;
+      daysWithHoursCount += 1;
+      if (dateStr === todayBangkok) {
+        todayCompletedForHours = true;
+      }
+    }
 
     if (hasIn && rec.check_in_time) {
       checkInMinutesList.push(getBangkokMinutesOfDay(rec.check_in_time));
@@ -310,6 +370,7 @@ export function computeUserMonthlyStats(
       date: dateStr,
       checkInTime: rec.check_in_time,
       checkOutTime: rec.check_out_time,
+      workedMinutes,
       isLate: late,
       isEarlyLeave: earlyLeave,
       isMissingCheckout: missingCheckout,
@@ -341,7 +402,47 @@ export function computeUserMonthlyStats(
     missingCheckoutCount * ATTENDANCE_SCORE_PENALTIES.missingCheckout +
     leaveCount * ATTENDANCE_SCORE_PENALTIES.leave;
 
-  const score = Math.max(0, Math.min(100, 100 - deduction));
+  const disciplineScore = Math.max(0, Math.min(100, 100 - deduction));
+
+  const targetDaysForHours = Math.max(
+    0,
+    pastWorkingDates.length - leaveCount + (todayCompletedForHours ? 1 : 0)
+  );
+  const expectedWorkedMinutes = targetDaysForHours * STANDARD_DAILY_WORK_MINUTES;
+  const totalWorkedHours = Number((totalWorkedMinutes / 60).toFixed(1));
+  const expectedWorkedHours = Number((expectedWorkedMinutes / 60).toFixed(1));
+  const avgDailyWorkedHours =
+    daysWithHoursCount > 0
+      ? Number((totalWorkedMinutes / 60 / daysWithHoursCount).toFixed(1))
+      : null;
+
+  const hoursScore =
+    expectedWorkedMinutes > 0
+      ? Math.min(
+          30,
+          Number(((totalWorkedMinutes / expectedWorkedMinutes) * 30).toFixed(2))
+        )
+      : 30;
+
+  const score = Math.max(
+    0,
+    Math.min(100, Math.round(disciplineScore * ATTENDANCE_COMPOSITE_WEIGHTS.discipline + hoursScore))
+  );
+
+  // Compute on-time streak (chronological oldest -> newest; leave days don't break streak)
+  let runningStreak = 0;
+  let bestOnTimeStreak = 0;
+  const chronoLogs = [...dailyLogs].sort((a, b) => a.date.localeCompare(b.date));
+  for (const log of chronoLogs) {
+    if (log.isLeave) continue;
+    if (!log.isAbsent && !log.isLate && log.checkInTime) {
+      runningStreak += 1;
+      if (runningStreak > bestOnTimeStreak) bestOnTimeStreak = runningStreak;
+    } else {
+      runningStreak = 0;
+    }
+  }
+  const currentOnTimeStreak = runningStreak;
 
   return {
     presentDays,
@@ -353,7 +454,15 @@ export function computeUserMonthlyStats(
     earlyLeaveCount,
     avgCheckInMinutes,
     avgCheckInTime: formatMinutesToHHMM(avgCheckInMinutes),
+    totalWorkedMinutes,
+    totalWorkedHours,
+    expectedWorkedHours,
+    avgDailyWorkedHours,
+    disciplineScore,
+    hoursScore: Number(hoursScore.toFixed(1)),
     score,
+    currentOnTimeStreak,
+    bestOnTimeStreak,
     dailyLogs,
   };
 }
@@ -406,8 +515,17 @@ export function computeSchoolAttendanceSummary(params: {
   month: number;
   todayBangkok: string;
   currentUserId: string;
+  userDisplayNames?: Record<string, string>;
 }): SchoolAttendanceSummaryResponse {
-  const { allMonthRecords, holidayEvents, year, month, todayBangkok, currentUserId } = params;
+  const {
+    allMonthRecords,
+    holidayEvents,
+    year,
+    month,
+    todayBangkok,
+    currentUserId,
+    userDisplayNames = {},
+  } = params;
   const monthStr = `${year}-${String(month).padStart(2, '0')}`;
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const monthStart = `${monthStr}-01`;
@@ -435,10 +553,18 @@ export function computeSchoolAttendanceSummary(params: {
     todayBangkok
   );
 
+  const cohortEntries: Array<{
+    userId: string;
+    score: number;
+    totalWorkedMinutes: number;
+    totalWorkedHours: number;
+    avgCheckInMinutes: number | null;
+    streak: number;
+  }> = [];
   const cohortScores: number[] = [];
   const cohortCheckInAvgs: number[] = [];
 
-  for (const [, userRecs] of recordsByUser.entries()) {
+  for (const [uid, userRecs] of recordsByUser.entries()) {
     if (userRecs.length === 0) continue;
     const stats = computeUserMonthlyStats(
       userRecs,
@@ -447,10 +573,79 @@ export function computeSchoolAttendanceSummary(params: {
       todayBangkok
     );
     cohortScores.push(stats.score);
+    cohortEntries.push({
+      userId: uid,
+      score: stats.score,
+      totalWorkedMinutes: stats.totalWorkedMinutes,
+      totalWorkedHours: stats.totalWorkedHours,
+      avgCheckInMinutes: stats.avgCheckInMinutes,
+      streak: stats.currentOnTimeStreak,
+    });
     if (stats.avgCheckInMinutes !== null) {
       cohortCheckInAvgs.push(stats.avgCheckInMinutes);
     }
   }
+
+  cohortEntries.sort(
+    (a, b) =>
+      b.score - a.score ||
+      b.totalWorkedMinutes - a.totalWorkedMinutes ||
+      (a.avgCheckInMinutes ?? 9999) - (b.avgCheckInMinutes ?? 9999)
+  );
+  const rankIdx = cohortEntries.findIndex((e) => e.userId === currentUserId);
+  const rank = rankIdx >= 0 ? rankIdx + 1 : null;
+
+  const podium: TopPodiumEntry[] = cohortEntries.slice(0, 3).map((entry, idx) => ({
+    rank: idx + 1,
+    displayName: userDisplayNames[entry.userId] || `บุคลากร #${idx + 1}`,
+    score: entry.score,
+    totalWorkedHours: entry.totalWorkedHours,
+    streak: entry.streak,
+    isCurrentUser: entry.userId === currentUserId,
+  }));
+
+  const nextRankTarget = rank !== null && rank > 1 ? rank - 1 : null;
+  const gapToNextRank =
+    rankIdx > 0
+      ? Math.max(0, cohortEntries[rankIdx - 1].score - cohortEntries[rankIdx].score)
+      : null;
+  const leadOverSecond =
+    rank === 1 && cohortEntries.length >= 2
+      ? Math.max(0, cohortEntries[0].score - cohortEntries[1].score)
+      : null;
+
+  const badges: AttendanceBadgeItem[] = [
+    {
+      id: 'early_bird',
+      title: 'นกตื่นเช้า',
+      hint: 'เวลาเข้าเฉลี่ยก่อน 07:10 น.',
+      unlocked: personal.avgCheckInMinutes !== null && personal.avgCheckInMinutes <= 430,
+    },
+    {
+      id: 'streak_master',
+      title: 'ไฟแรงต่อเนื่อง',
+      hint: 'เข้าตรงเวลาติดกัน 5 วันขึ้นไป',
+      unlocked: personal.bestOnTimeStreak >= 5,
+    },
+    {
+      id: 'zero_absent',
+      title: 'ไร้ที่ติ',
+      hint: 'ไม่ขาดงานเลยตลอดเดือน (มา ≥ 5 วัน)',
+      unlocked: personal.absentCount === 0 && personal.presentDays >= 5,
+    },
+    {
+      id: 'full_hours',
+      title: 'พลังเต็มหลอด',
+      hint: 'ชั่วโมงทำงาน ≥ 95% ของเป้าหมาย',
+      unlocked: personal.presentDays >= 3 && personal.hoursScore >= 28.5,
+    },
+    {
+      id: 'top_podium',
+      title: 'ท็อปโพเดียม',
+      hint: 'ติดอันดับ 1–3 ของโรงเรียน',
+      unlocked: rank !== null && rank <= 3,
+    },
+  ];
 
   const cohortSize = cohortScores.length;
   const insufficientData = cohortSize < 3;
@@ -508,15 +703,110 @@ export function computeSchoolAttendanceSummary(params: {
       schoolSd,
       zScore,
       percentile,
+      rank,
       schoolAvgCheckInMinutes,
       schoolAvgCheckInTime: formatMinutesToHHMM(schoolAvgCheckInMinutes),
       schoolCheckInSdMinutes,
       classification: classifyZScore(zScore),
+    },
+    gamification: {
+      podium,
+      nextRankTarget,
+      gapToNextRank,
+      leadOverSecond,
+      badges,
     },
     cutoffs: {
       lateCutoffTime: LATE_CUTOFF_TIME,
       earlyLeaveTime: EARLY_LEAVE_TIME,
       penalties: ATTENDANCE_SCORE_PENALTIES,
     },
+  };
+}
+
+/**
+ * Computes composite attendance metrics (70% discipline + 30% hours) & rank over an arbitrary date range
+ * (e.g. a KPI evaluation cycle's start_date..end_date).
+ */
+export function computePeriodAttendanceMetrics(params: {
+  allPeriodRecords: AttendanceRecordRow[];
+  holidayEvents: HolidayEventRow[];
+  startDate: string;
+  endDate: string;
+  todayBangkok: string;
+  userId: string;
+}) {
+  const { allPeriodRecords, holidayEvents, startDate, endDate, todayBangkok, userId } = params;
+  const effectiveEnd = endDate > todayBangkok ? todayBangkok : endDate;
+  const holidayDates = expandHolidayDates(holidayEvents, startDate, effectiveEnd);
+
+  const elapsedWorkingDates: string[] = [];
+  const pastWorkingDates: string[] = [];
+
+  if (effectiveEnd >= startDate) {
+    const cursor = new Date(`${startDate.slice(0, 10)}T00:00:00Z`);
+    const limit = new Date(`${effectiveEnd.slice(0, 10)}T00:00:00Z`);
+    let guard = 0;
+    while (cursor <= limit && guard < 400) {
+      const dow = cursor.getUTCDay();
+      const iso = formatISODateUTC(cursor);
+      if (dow !== 0 && dow !== 6 && !holidayDates.has(iso)) {
+        if (iso <= todayBangkok) elapsedWorkingDates.push(iso);
+        if (iso < todayBangkok) pastWorkingDates.push(iso);
+      }
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+      guard++;
+    }
+  }
+
+  const recordsByUser = new Map<string, AttendanceRecordRow[]>();
+  for (const rec of allPeriodRecords) {
+    const list = recordsByUser.get(rec.user_id) || [];
+    list.push(rec);
+    recordsByUser.set(rec.user_id, list);
+  }
+
+  const personal = computeUserMonthlyStats(
+    recordsByUser.get(userId) || [],
+    pastWorkingDates,
+    elapsedWorkingDates,
+    todayBangkok
+  );
+
+  const cohortEntries: Array<{ userId: string; score: number; totalWorkedMinutes: number }> = [];
+  for (const [uid, recs] of recordsByUser.entries()) {
+    if (recs.length === 0) continue;
+    const st = computeUserMonthlyStats(recs, pastWorkingDates, elapsedWorkingDates, todayBangkok);
+    cohortEntries.push({
+      userId: uid,
+      score: st.score,
+      totalWorkedMinutes: st.totalWorkedMinutes,
+    });
+  }
+  cohortEntries.sort(
+    (a, b) => b.score - a.score || b.totalWorkedMinutes - a.totalWorkedMinutes
+  );
+  const rankIdx = cohortEntries.findIndex((e) => e.userId === userId);
+  const rank = rankIdx >= 0 ? rankIdx + 1 : null;
+  const scale5Score = Number(((personal.score / 100) * 5).toFixed(2));
+
+  return {
+    startDate,
+    endDate: effectiveEnd,
+    presentDays: personal.presentDays,
+    elapsedWorkingDays: elapsedWorkingDates.length,
+    lateCount: personal.lateCount,
+    absentCount: personal.absentCount,
+    leaveCount: personal.leaveCount,
+    missingCheckoutCount: personal.missingCheckoutCount,
+    earlyLeaveCount: personal.earlyLeaveCount,
+    totalWorkedHours: personal.totalWorkedHours,
+    expectedWorkedHours: personal.expectedWorkedHours,
+    disciplineScore: personal.disciplineScore,
+    hoursScore: personal.hoursScore,
+    compositeScore: personal.score,
+    scale5Score,
+    rank,
+    cohortSize: cohortEntries.length,
   };
 }

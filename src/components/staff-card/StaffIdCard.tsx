@@ -15,7 +15,8 @@ import {
   Building2,
   Phone,
   Globe,
-  Award
+  Award,
+  User
 } from 'lucide-react';
 import { Personnel } from '@/types';
 import { formatStaffName, formatStaffPosition, getStaffVerificationUrl, getAutoCardValidity } from '@/lib/staff-card/utils';

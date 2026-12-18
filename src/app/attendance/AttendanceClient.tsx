@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { getBangkokDate } from '@/lib/utils';
 import {
   MIN_CHECKOUT_ELAPSED_MINUTES,
@@ -37,6 +38,11 @@ import {
   subscribeToPushNotifications,
 } from '@/lib/notifications/client';
 import { PersonalAttendanceSummary } from '@/components/attendance/PersonalAttendanceSummary';
+import { AttendanceRankBadge } from '@/components/attendance/AttendanceRankBadge';
+import {
+  AttendanceCompetitionCard,
+  AttendanceCompetitionStrip,
+} from '@/components/attendance/AttendanceCompetitionCard';
 import {
   PostPunchStatsModal,
   type PunchInfo,
@@ -51,6 +57,8 @@ type AttendanceRecord = {
 
 export default function AttendanceClient() {
   const { user, role, appUser, isLoading: authLoading } = useAuth();
+  const { language } = useLanguage();
+  const isTh = language === 'th';
   const [record, setRecord] = useState<AttendanceRecord | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -75,6 +83,8 @@ export default function AttendanceClient() {
   // Push opt-in banner state
   const [pushStatus, setPushStatus] = useState<'checking' | 'subscribed' | 'unsubscribed' | 'unsupported'>('checking');
   const [isSubscribingPush, setIsSubscribingPush] = useState(false);
+  const [isTestingPush, setIsTestingPush] = useState(false);
+  const [activeBottomTab, setActiveBottomTab] = useState<'summary' | 'ranking'>('summary');
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -343,6 +353,43 @@ export default function AttendanceClient() {
     }
   };
 
+  const handleTestPush = async () => {
+    setIsTestingPush(true);
+    const toastId = toast.loading('กำลังส่งแจ้งเตือนทดสอบเข้าอุปกรณ์ของคุณ...');
+    try {
+      const res = await fetch('/api/notifications/test', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        toast.success('ส่งแจ้งเตือนทดสอบสำเร็จ!', {
+          id: toastId,
+          description: `ส่งไปยัง ${data.pushResult?.sent || 1} อุปกรณ์ที่ลงทะเบียนไว้แล้ว`,
+        });
+      } else {
+        if (res.status === 404 || (data.pushResult?.expired ?? 0) > 0) {
+          // Clear stale browser subscription so re-subscribing mints a fresh endpoint
+          try {
+            const existing = await getExistingPushSubscription();
+            if (existing) await existing.unsubscribe();
+          } catch {
+            // ignore
+          }
+          setPushStatus('unsubscribed');
+        }
+        toast.error('ส่งแจ้งเตือนทดสอบไม่สำเร็จ', {
+          id: toastId,
+          description: data.error || `HTTP ${res.status}`,
+        });
+      }
+    } catch (err: any) {
+      toast.error('เกิดข้อผิดพลาดในการทดสอบแจ้งเตือน', {
+        id: toastId,
+        description: err?.message,
+      });
+    } finally {
+      setIsTestingPush(false);
+    }
+  };
+
   const refreshCurrentMonthSummary = async () => {
     setStatsModalLoading(true);
     try {
@@ -365,10 +412,23 @@ export default function AttendanceClient() {
   };
 
   const scrollToSummaryDetails = () => {
-    const el = document.getElementById('personal-attendance-summary');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    setActiveBottomTab('summary');
+    setTimeout(() => {
+      const el = document.getElementById('attendance-details-tabs');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 30);
+  };
+
+  const scrollToCompetitionCard = () => {
+    setActiveBottomTab('ranking');
+    setTimeout(() => {
+      const el = document.getElementById('attendance-details-tabs');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 30);
   };
 
   const formatTime = (dateStr: string | null) => {
@@ -430,333 +490,418 @@ export default function AttendanceClient() {
     : quickBannerTone.slate;
 
   return (
-    <div className="space-y-6">
-      {/* Above-the-Fold Glanceable Stats Spotlight Banner */}
-      {currentMonthSummary && (
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className={`bg-gradient-to-br ${bannerToneClass} p-4 md:p-5 rounded-3xl border-2 shadow-lg space-y-3`}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={scrollToSummaryDetails}
-              className="flex items-center gap-3 text-left group min-w-0"
-            >
-              <div className="w-11 h-11 rounded-2xl bg-surface/90 border border-foreground/10 shadow-xs flex flex-col items-center justify-center shrink-0">
-                <span className="text-base font-black leading-none tabular-nums">
-                  {currentMonthSummary.personal.score}
-                </span>
-                <span className="text-[9px] font-bold text-foreground/50 leading-none mt-0.5">
-                  /100
-                </span>
-              </div>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs font-black text-foreground">สถิติเดือนนี้ของคุณ</span>
-                  {!currentMonthSummary.benchmark.insufficientData && (
-                    <>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-surface/90 border border-foreground/10">
-                        {currentMonthSummary.benchmark.classification.labelTh}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-surface/75 text-foreground/80 tabular-nums">
-                        {currentMonthSummary.benchmark.zScore >= 0 ? '+' : ''}
-                        {currentMonthSummary.benchmark.zScore.toFixed(2)} S.D.
-                      </span>
-                    </>
-                  )}
-                </div>
-                <p className="text-[11px] text-foreground/65 truncate mt-0.5 group-hover:underline">
-                  แตะเพื่อเลื่อนดูกราฟเทียบค่าเฉลี่ยโรงเรียน ({currentMonthSummary.benchmark.schoolMean.toFixed(1)} คะแนน)
-                </p>
-              </div>
-            </button>
+    <div className="space-y-5">
+      <header className="flex items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-black text-foreground tracking-tight [text-wrap:balance]">
+            {isTh ? 'ลงเวลาทำงาน' : 'Attendance'}
+          </h1>
+          <p className="text-xs sm:text-sm text-foreground/55 mt-0.5 font-medium">
+            {isTh ? 'บันทึกเวลาเข้า-ออกงานผ่าน GPS' : 'GPS Check-In & Check-Out'}
+          </p>
+        </div>
+      </header>
 
-            <button
-              type="button"
-              onClick={() => {
-                setStatsModalPunchInfo({ action: 'preview' });
-                setStatsModalOpen(true);
-              }}
-              className="px-3 py-2 rounded-xl bg-surface/90 hover:bg-surface border border-foreground/15 text-foreground font-bold text-xs flex items-center gap-1.5 shadow-xs shrink-0 transition-all active:scale-95"
-            >
-              <Maximize2 className="w-3.5 h-3.5 text-primary" />
-              <span>ดูแบบเต็ม</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-[11px]">
-            <div className="px-2.5 py-1.5 rounded-xl bg-surface/85 border border-foreground/10 flex items-center justify-between">
-              <span className="text-foreground/60 font-semibold">มา</span>
-              <span className="font-black text-emerald-700 dark:text-emerald-300 tabular-nums">
-                {currentMonthSummary.personal.presentDays}/{currentMonthSummary.elapsedWorkingDays}
-              </span>
-            </div>
-            <div className="px-2.5 py-1.5 rounded-xl bg-surface/85 border border-foreground/10 flex items-center justify-between">
-              <span className="text-foreground/60 font-semibold">สาย</span>
-              <span className="font-black text-amber-700 dark:text-amber-300 tabular-nums">
-                {currentMonthSummary.personal.lateCount}
-              </span>
-            </div>
-            <div className="px-2.5 py-1.5 rounded-xl bg-surface/85 border border-foreground/10 flex items-center justify-between">
-              <span className="text-foreground/60 font-semibold">ขาด</span>
-              <span className="font-black text-rose-700 dark:text-rose-300 tabular-nums">
-                {currentMonthSummary.personal.absentCount}
-              </span>
-            </div>
-            <div className="px-2.5 py-1.5 rounded-xl bg-surface/85 border border-foreground/10 flex items-center justify-between">
-              <span className="text-foreground/60 font-semibold">ลา</span>
-              <span className="font-black text-sky-700 dark:text-sky-300 tabular-nums">
-                {currentMonthSummary.personal.leaveCount}
-              </span>
-            </div>
-            <div className="px-2.5 py-1.5 rounded-xl bg-surface/85 border border-foreground/10 flex items-center justify-between">
-              <span className="text-foreground/60 font-semibold">ไม่ลงออก</span>
-              <span className="font-black text-purple-700 dark:text-purple-300 tabular-nums">
-                {currentMonthSummary.personal.missingCheckoutCount}
-              </span>
-            </div>
-            <div className="px-2.5 py-1.5 rounded-xl bg-surface/85 border border-foreground/10 flex items-center justify-between">
-              <span className="text-foreground/60 font-semibold">ออกก่อน</span>
-              <span className="font-black text-orange-700 dark:text-orange-300 tabular-nums">
-                {currentMonthSummary.personal.earlyLeaveCount}
-              </span>
-            </div>
-          </div>
-        </motion.div>
-      )}
-
-      <motion.div 
-        initial={{ opacity: 0, y: 20 }}
+      {/* 1. Unified Attendance Module */}
+      <motion.section
+        initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-surface backdrop-blur-xl p-6 md:p-8 rounded-3xl shadow-xl border border-foreground/5 relative overflow-hidden"
+        transition={{ duration: 0.2 }}
+        className="bg-surface rounded-3xl shadow-sm border border-foreground/10 overflow-hidden"
       >
-        {/* Past Unclosed Notice Banner */}
-        {isPastUnclosed && (
-          <div className="mb-6 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-900 dark:text-amber-200 flex items-start gap-3">
-            <Info className="w-5 h-5 flex-shrink-0 text-amber-600 mt-0.5" />
-            <div className="text-xs leading-relaxed">
-              <span className="font-bold block text-sm mb-0.5">ระบบเริ่มต้นรอบลงเวลาใหม่สำหรับวันนี้เรียบร้อยแล้ว</span>
-              ในวันก่อนหน้า (วันที่ {record?.date}) ไม่ได้มีการบันทึกเวลาออกงาน ระบบได้เปิดรอบลงเวลาเข้างานของวันนี้ ({todayBangkokDate}) ให้โดยอัตโนมัติ คุณสามารถกดปุ่ม <strong>&quot;ลงเวลาเข้างาน&quot;</strong> ได้ทันทีค่ะ
-            </div>
-          </div>
-        )}
-
-        {/* LINE In-App Browser Warning Banner */}
-        {isLineBrowser && (
-          <div className="mb-6 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 flex-shrink-0 text-amber-600 mt-0.5" />
-            <div className="text-xs leading-relaxed">
-              <span className="font-bold block text-sm mb-0.5">เปิดผ่านแอป LINE (In-App Browser)</span>
-              ระบบพิกัด GPS ใน LINE อาจถูกจำกัด แนะนำให้แตะปุ่ม <strong>จุด 3 จุด</strong> ที่มุมหน้าจอ แล้วเลือก <strong>&quot;เปิดด้วยเบราว์เซอร์อื่น / Chrome&quot;</strong> เพื่อความแม่นยำสูงสุด
-            </div>
-          </div>
-        )}
-
-        {/* Push Notification Opt-In Banner */}
-        {pushStatus === 'unsubscribed' && (
-          <div className="mb-6 p-4 rounded-2xl bg-primary/10 border border-primary/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5 text-xs">
-              <Bell className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" />
-              <div>
-                <span className="font-bold text-foreground block">
-                  เปิดรับแจ้งเตือนลงชื่อเข้า-ออกงาน
-                </span>
-                <span className="text-foreground/65">
-                  เตือนอัตโนมัติ 07:00, 07:20 น. และ 17:00, 17:20 น. (เฉพาะวันที่ยังไม่ลงเวลา)
+        {/* Solid School-Navy Clock Panel */}
+        <div className="bg-[#1B3A6B] text-white px-5 py-5 sm:px-7 sm:py-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/75 mb-1.5">
+                <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>
+                  {!hasCheckedIn
+                    ? isTh
+                      ? 'รอลงเวลาเข้างาน · 07:30 น.'
+                      : 'Pending Check-In · 07:30'
+                    : !hasCheckedOut
+                    ? isTh
+                      ? 'กำลังปฏิบัติงาน · เลิกงาน 17:00 น.'
+                      : 'On Duty · Check-Out 17:00'
+                    : isTh
+                    ? 'ลงเวลาครบแล้ววันนี้'
+                    : 'Completed for Today'}
                 </span>
               </div>
+              <div className="text-5xl sm:text-6xl font-black tracking-tight tabular-nums leading-none">
+                {currentTime.toLocaleTimeString(isTh ? 'th-TH' : 'en-GB', { hour12: false })}
+              </div>
+              <p className="text-xs sm:text-sm text-white/75 font-medium mt-1.5">
+                {new Intl.DateTimeFormat(isTh ? 'th-TH' : 'en-US', { dateStyle: 'full' }).format(currentTime)}
+              </p>
             </div>
-            <button
-              type="button"
-              onClick={handleEnablePush}
-              disabled={isSubscribingPush}
-              className="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white font-bold text-xs shadow-sm transition-all active:scale-95 disabled:opacity-60 flex items-center justify-center gap-1.5 whitespace-nowrap"
-            >
-              {isSubscribingPush ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Bell className="w-3.5 h-3.5" />
+
+            <div className="flex items-center gap-2 self-start sm:self-end">
+              {currentMonthSummary && currentMonthSummary.benchmark.rank !== null && (
+                <AttendanceRankBadge
+                  rank={currentMonthSummary.benchmark.rank}
+                  variant="compact"
+                />
               )}
-              <span>เปิดแจ้งเตือน</span>
-            </button>
-          </div>
-        )}
-
-        {pushStatus === 'unsupported' && isIosSafariBrowser && (
-          <div className="mb-6 p-3.5 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-sky-900 dark:text-sky-200 flex items-start gap-2.5 text-xs">
-            <Smartphone className="w-4 h-4 text-sky-600 flex-shrink-0 mt-0.5" />
-            <span>
-              <strong>สำหรับผู้ใช้ iPhone/iPad:</strong> แตะปุ่ม <strong>แชร์ (Share)</strong> แล้วเลือก <strong>&quot;เพิ่มไปยังหน้าจอโฮม (Add to Home Screen)&quot;</strong> เพื่อเปิดรับแจ้งเตือนบนหน้าจอมือถือ
-            </span>
-          </div>
-        )}
-
-        {/* Current Time Display */}
-        <div className="flex flex-col items-center justify-center mb-8">
-          <div className="bg-primary/5 p-6 rounded-[2rem] w-full text-center border border-primary/10">
-            <div className="text-sm font-bold text-primary/70 mb-2 uppercase tracking-widest">เวลาปัจจุบัน</div>
-            <div className="text-5xl md:text-6xl font-black text-primary tracking-tighter tabular-nums">
-              {currentTime.toLocaleTimeString('th-TH', { hour12: false })}
-            </div>
-            <div className="text-foreground/60 font-medium mt-3">
-              {new Intl.DateTimeFormat('th-TH', { dateStyle: 'full' }).format(currentTime)}
+              {currentMonthSummary && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatsModalPunchInfo({ action: 'preview' });
+                    setStatsModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/12 hover:bg-white/20 border border-white/15 text-white text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <Maximize2 className="w-3 h-3" aria-hidden="true" />
+                  <span>{isTh ? 'สรุปสถิติ' : 'Summary'}</span>
+                </button>
+              )}
             </div>
           </div>
+
+          {currentMonthSummary && (
+            <AttendanceCompetitionStrip
+              summary={currentMonthSummary}
+              darkSurface
+              onClickDetails={scrollToCompetitionCard}
+            />
+          )}
         </div>
 
-        {isLoading ? (
-          <div className="flex flex-col items-center justify-center py-12">
-            <Loader2 className="w-10 h-10 animate-spin text-primary/50" />
-            <p className="mt-4 text-foreground/50 font-medium">กำลังโหลดข้อมูลการลงเวลา...</p>
-          </div>
-        ) : (
-          <div className="space-y-6">
-            {/* Status Display */}
-            <div className="grid grid-cols-2 gap-4">
-              <div className={`p-4 rounded-2xl border ${hasCheckedIn ? 'bg-green-500/10 border-green-500/20' : 'bg-foreground/5 border-foreground/10'} flex flex-col items-center text-center`}>
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center mb-2 ${hasCheckedIn ? 'bg-green-500 text-white' : 'bg-foreground/10 text-foreground/40'}`}>
-                  {hasCheckedIn ? <CheckCircle2 className="w-5 h-5" /> : <Clock className="w-5 h-5" />}
-                </div>
-                <div className="text-xs font-bold text-foreground/50 mb-1">เวลาเข้างาน</div>
-                <div className={`text-xl font-black tabular-nums ${hasCheckedIn ? 'text-green-600' : 'text-foreground/80'}`}>
-                  {formatTime(activeRecord?.check_in_time || null)}
-                </div>
-              </div>
-              <div className={`p-4 rounded-2xl border ${hasCheckedOut ? 'bg-blue-500/10 border-blue-500/20' : 'bg-foreground/5 border-foreground/10'} flex flex-col items-center text-center`}>
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center mb-2 ${hasCheckedOut ? 'bg-blue-500 text-white' : 'bg-foreground/10 text-foreground/40'}`}>
-                  {hasCheckedOut ? <CheckCircle2 className="w-5 h-5" /> : <Clock className="w-5 h-5" />}
-                </div>
-                <div className="text-xs font-bold text-foreground/50 mb-1">เวลาออกงาน</div>
-                <div className={`text-xl font-black tabular-nums ${hasCheckedOut ? 'text-blue-600' : 'text-foreground/80'}`}>
-                  {formatTime(activeRecord?.check_out_time || null)}
-                </div>
+        <div className="p-5 sm:p-6 space-y-5">
+          {/* Contextual Alerts (Only when applicable) */}
+          {isPastUnclosed && (
+            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-900 dark:text-amber-200 flex items-start gap-2.5 text-xs leading-relaxed [text-wrap:pretty]">
+              <Info className="w-4 h-4 flex-shrink-0 text-amber-600 mt-0.5" aria-hidden="true" />
+              <div>
+                <strong className="block mb-0.5">เปิดรอบลงเวลาใหม่สำหรับวันนี้แล้ว</strong>
+                วันก่อนหน้า ({record?.date}) ไม่ได้ลงเวลาออก ระบบเปิดรอบวันนี้ ({todayBangkokDate}) ให้กดลงเวลาเข้างานได้ทันที
               </div>
             </div>
+          )}
 
-            {/* Action Buttons */}
-            <div className="pt-2 space-y-3">
-              {!hasCheckedIn ? (
-                <button
-                  key="btn-check-in"
-                  type="button"
-                  onClick={() => handleAttendance('check_in')}
-                  disabled={isSubmitting}
-                  className="w-full bg-primary hover:bg-primary/90 text-white p-5 rounded-2xl font-bold text-lg shadow-lg shadow-primary/20 flex flex-col items-center justify-center gap-1 transition-all active:scale-95 disabled:opacity-70"
+          {isLineBrowser && (
+            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 flex items-start gap-2.5 text-xs leading-relaxed [text-wrap:pretty]">
+              <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-600 mt-0.5" aria-hidden="true" />
+              <div>
+                <strong className="block mb-0.5">เปิดผ่านแอป LINE (In-App Browser)</strong>
+                แนะนำแตะ <strong>จุด 3 จุด</strong> แล้วเลือก <strong>&quot;เปิดด้วย Chrome / Safari&quot;</strong> เพื่อให้ GPS และแจ้งเตือนทำงานได้เต็มประสิทธิภาพ
+              </div>
+            </div>
+          )}
+
+          {isLoading ? (
+            <div className="flex flex-col items-center justify-center py-10">
+              <Loader2 className="w-8 h-8 animate-spin text-primary/60" />
+              <p className="mt-3 text-xs text-foreground/55 font-medium">กำลังโหลดข้อมูลการลงเวลา...</p>
+            </div>
+          ) : (
+            <>
+              {/* Today's Check-In / Check-Out Status Strip */}
+              <div className="grid grid-cols-2 gap-3">
+                <div
+                  className={`p-3.5 sm:p-4 rounded-2xl border flex items-center gap-3 ${
+                    hasCheckedIn
+                      ? 'bg-emerald-500/10 border-emerald-500/25'
+                      : 'bg-foreground/[0.03] border-foreground/10'
+                  }`}
                 >
-                  <div className="flex items-center gap-2">
-                    {isSubmitting && submittingAction === 'check_in' ? (
-                      <Loader2 className="w-6 h-6 animate-spin" />
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                      hasCheckedIn
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'bg-foreground/10 text-foreground/40'
+                    }`}
+                  >
+                    {hasCheckedIn ? (
+                      <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
                     ) : (
-                      <MapPin className="w-6 h-6" />
+                      <Clock className="w-5 h-5" aria-hidden="true" />
                     )}
-                    <span>ลงเวลาเข้างาน</span>
                   </div>
-                  {isSubmitting && submittingAction === 'check_in' && (
-                    <span className="text-xs font-normal text-white/80 animate-pulse mt-0.5">
-                      {submittingStep || 'กำลังประมวลผล...'}
-                    </span>
-                  )}
-                </button>
-              ) : !hasCheckedOut ? (
-                <>
-                  {isCheckoutLocked && unlockTimeObj && (
-                    <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-800 dark:text-emerald-200 flex items-start gap-2.5 text-xs leading-relaxed">
-                      <ShieldCheck className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
-                      <div>
-                        <strong className="block">ลงเวลาเข้างานเรียบร้อยแล้ว</strong>
-                        ระบบป้องกันการกดซ้ำโดยล็อกปุ่มลงเวลาออกงานชั่วคราว จะเปิดให้กดได้ตั้งแต่เวลา{' '}
-                        <strong className="tabular-nums">{formatHHMM(unlockTimeObj)} น.</strong> (อีก {remainingCooldownMinutes} นาที)
-                      </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold text-foreground/55">
+                      {isTh ? 'เวลาเข้างาน' : 'Check-In'}
                     </div>
-                  )}
+                    <div
+                      className={`text-lg sm:text-xl font-black tabular-nums leading-tight ${
+                        hasCheckedIn ? 'text-emerald-700 dark:text-emerald-300' : 'text-foreground/65'
+                      }`}
+                    >
+                      {formatTime(activeRecord?.check_in_time || null)}
+                    </div>
+                  </div>
+                </div>
 
+                <div
+                  className={`p-3.5 sm:p-4 rounded-2xl border flex items-center gap-3 ${
+                    hasCheckedOut
+                      ? 'bg-blue-500/10 border-blue-500/25'
+                      : 'bg-foreground/[0.03] border-foreground/10'
+                  }`}
+                >
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                      hasCheckedOut
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'bg-foreground/10 text-foreground/40'
+                    }`}
+                  >
+                    {hasCheckedOut ? (
+                      <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
+                    ) : (
+                      <Clock className="w-5 h-5" aria-hidden="true" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold text-foreground/55">
+                      {isTh ? 'เวลาออกงาน' : 'Check-Out'}
+                    </div>
+                    <div
+                      className={`text-lg sm:text-xl font-black tabular-nums leading-tight ${
+                        hasCheckedOut ? 'text-blue-700 dark:text-blue-300' : 'text-foreground/65'
+                      }`}
+                    >
+                      {formatTime(activeRecord?.check_out_time || null)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Primary Tactile CTA */}
+              <div className="space-y-2.5">
+                {!hasCheckedIn ? (
                   <button
-                    key="btn-check-out"
+                    key="btn-check-in"
                     type="button"
-                    onClick={() => setShowCheckoutConfirmModal(true)}
-                    disabled={isSubmitting || isCheckoutLocked}
-                    className="w-full bg-blue-600 hover:bg-blue-700 text-white p-5 rounded-2xl font-bold text-lg shadow-lg shadow-blue-500/20 flex flex-col items-center justify-center gap-1 transition-all active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed"
+                    onClick={() => handleAttendance('check_in')}
+                    disabled={isSubmitting}
+                    className="w-full min-h-14 bg-[#1B3A6B] hover:bg-[#142C52] text-white px-5 py-4 rounded-2xl font-bold text-base sm:text-lg shadow-sm flex flex-col items-center justify-center gap-1 transition-[transform,background-color] duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#1B3A6B] disabled:opacity-70"
                   >
                     <div className="flex items-center gap-2">
-                      {isSubmitting && submittingAction === 'check_out' ? (
-                        <Loader2 className="w-6 h-6 animate-spin" />
+                      {isSubmitting && submittingAction === 'check_in' ? (
+                        <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
                       ) : (
-                        <MapPin className="w-6 h-6" />
+                        <MapPin className="w-5 h-5" aria-hidden="true" />
                       )}
-                      <span>
-                        {isCheckoutLocked
-                          ? `ลงเวลาออกงาน (เปิดอีก ${remainingCooldownMinutes} นาที)`
-                          : 'ลงเวลาออกงาน'}
-                      </span>
+                      <span>{isTh ? 'ลงเวลาเข้างาน' : 'Check In'}</span>
                     </div>
-                    {isSubmitting && submittingAction === 'check_out' && (
-                      <span className="text-xs font-normal text-white/80 animate-pulse mt-0.5">
-                        {submittingStep || 'กำลังประมวลผล...'}
+                    {isSubmitting && submittingAction === 'check_in' && (
+                      <span className="text-xs font-medium text-white/85 animate-pulse">
+                        {submittingStep || (isTh ? 'กำลังประมวลผล...' : 'Processing...')}
                       </span>
                     )}
                   </button>
-                </>
-              ) : (
-                <div className="bg-foreground/5 border border-foreground/10 p-5 rounded-2xl text-center flex flex-col items-center gap-2">
-                  <CheckCircle2 className="w-8 h-8 text-green-500" />
-                  <p className="font-bold text-foreground/80">คุณได้ลงเวลาครบถ้วนแล้วสำหรับวันนี้</p>
-                  <p className="text-sm text-foreground/50">ขอบคุณสำหรับการทำงานในวันนี้!</p>
+                ) : !hasCheckedOut ? (
+                  <>
+                    {isCheckoutLocked && unlockTimeObj && (
+                      <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-800 dark:text-emerald-200 flex items-start gap-2.5 text-xs leading-relaxed">
+                        <ShieldCheck className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" aria-hidden="true" />
+                        <div>
+                          {isTh ? (
+                            <>
+                              <strong>เข้างานแล้ว</strong> — ปุ่มออกงานเปิดเวลา{' '}
+                              <strong className="tabular-nums">{formatHHMM(unlockTimeObj)} น.</strong> (อีก {remainingCooldownMinutes} นาที)
+                            </>
+                          ) : (
+                            <>
+                              <strong>Checked in</strong> — Check-out unlocks at{' '}
+                              <strong className="tabular-nums">{formatHHMM(unlockTimeObj)}</strong> ({remainingCooldownMinutes}m)
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    <button
+                      key="btn-check-out"
+                      type="button"
+                      onClick={() => setShowCheckoutConfirmModal(true)}
+                      disabled={isSubmitting || isCheckoutLocked}
+                      className="w-full min-h-14 bg-[#7B1C3E] hover:bg-[#631430] text-white px-5 py-4 rounded-2xl font-bold text-base sm:text-lg shadow-sm flex flex-col items-center justify-center gap-1 transition-[transform,background-color] duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#7B1C3E] disabled:opacity-45 disabled:cursor-not-allowed"
+                    >
+                      <div className="flex items-center gap-2">
+                        {isSubmitting && submittingAction === 'check_out' ? (
+                          <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <MapPin className="w-5 h-5" aria-hidden="true" />
+                        )}
+                        <span>
+                          {isCheckoutLocked
+                            ? isTh
+                              ? `ลงเวลาออกงาน (อีก ${remainingCooldownMinutes} นาที)`
+                              : `Check Out (${remainingCooldownMinutes}m)`
+                            : isTh
+                            ? 'ลงเวลาออกงาน'
+                            : 'Check Out'}
+                        </span>
+                      </div>
+                      {isSubmitting && submittingAction === 'check_out' && (
+                        <span className="text-xs font-medium text-white/85 animate-pulse">
+                          {submittingStep || (isTh ? 'กำลังประมวลผล...' : 'Processing...')}
+                        </span>
+                      )}
+                    </button>
+                  </>
+                ) : (
+                  <div className="bg-emerald-500/10 border border-emerald-500/25 p-4 rounded-2xl flex items-center justify-center gap-2.5 text-emerald-800 dark:text-emerald-200">
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" aria-hidden="true" />
+                    <p className="font-bold text-sm">
+                      {isTh ? 'ลงเวลาครบถ้วนแล้ววันนี้' : 'Attendance completed for today'}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Compact Utility Action Bar */}
+              <div className="pt-1 flex flex-wrap items-center gap-2">
+                <Link
+                  href="/leave"
+                  className="flex-1 min-w-[140px] min-h-11 px-3.5 py-2.5 rounded-xl bg-[#7B1C3E]/10 hover:bg-[#7B1C3E]/15 border border-[#7B1C3E]/20 text-[#7B1C3E] dark:text-pink-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-[transform,background-color] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7B1C3E]"
+                >
+                  <CalendarPlus className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{isTh ? 'แจ้งลา / ไปราชการ' : 'Leave / Duty'}</span>
+                </Link>
+
+                {(role === 'admin' ||
+                  role === 'executive' ||
+                  appUser?.assigned_features?.includes('admin_leave')) && (
+                  <Link
+                    href="/admin/leave"
+                    className="min-h-11 px-3.5 py-2.5 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/15 border border-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-[transform,background-color] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                  >
+                    <LayoutDashboard className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{isTh ? 'อนุมัติลา' : 'Leave Admin'}</span>
+                  </Link>
+                )}
+
+                {pushStatus === 'unsubscribed' && (
+                  <button
+                    type="button"
+                    onClick={handleEnablePush}
+                    disabled={isSubscribingPush}
+                    className="min-h-11 px-3.5 py-2.5 rounded-xl bg-primary/10 hover:bg-primary/15 border border-primary/25 text-primary font-bold text-xs flex items-center justify-center gap-1.5 transition-[transform,background-color] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
+                  >
+                    {isSubscribingPush ? (
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Bell className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{isTh ? 'เปิดแจ้งเตือน' : 'Enable Alerts'}</span>
+                  </button>
+                )}
+
+                {pushStatus === 'subscribed' && (
+                  <button
+                    type="button"
+                    onClick={handleTestPush}
+                    disabled={isTestingPush}
+                    className="min-h-11 px-3.5 py-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-[transform,background-color] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:opacity-60"
+                  >
+                    {isTestingPush ? (
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Bell className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{isTh ? 'ทดสอบแจ้งเตือน' : 'Test Alert'}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowHelpModal(true)}
+                  className="min-h-11 px-3 py-2.5 rounded-xl bg-foreground/[0.04] hover:bg-foreground/[0.08] border border-foreground/10 text-foreground/70 font-bold text-xs flex items-center justify-center gap-1.5 transition-[transform,background-color] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <HelpCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{isTh ? 'วิธีเปิด GPS' : 'GPS Help'}</span>
+                </button>
+              </div>
+
+              {pushStatus === 'unsupported' && isIosSafariBrowser && (
+                <div className="p-3 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-sky-900 dark:text-sky-200 flex items-start gap-2 text-xs">
+                  <Smartphone className="w-4 h-4 text-sky-600 flex-shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>
+                    {isTh ? (
+                      <>
+                        <strong>iPhone/iPad:</strong> แตะ <strong>แชร์</strong> &rarr; <strong>เพิ่มไปยังหน้าจอโฮม</strong> เพื่อเปิดแจ้งเตือน
+                      </>
+                    ) : (
+                      <>
+                        <strong>iPhone/iPad:</strong> Tap <strong>Share</strong> &rarr; <strong>Add to Home Screen</strong> for alerts.
+                      </>
+                    )}
+                  </span>
                 </div>
               )}
-            </div>
 
-            {/* Leave / Official Duty Quick Action Bar */}
-            <div className="pt-2 flex flex-wrap gap-2.5">
-              <Link
-                href="/leave"
-                className="flex-1 min-w-[180px] p-3.5 rounded-2xl bg-[#7B1C3E]/10 hover:bg-[#7B1C3E]/15 border border-[#7B1C3E]/20 text-[#7B1C3E] dark:text-pink-300 font-bold text-xs flex items-center justify-center gap-2 transition-all active:scale-95"
-              >
-                <CalendarPlus className="w-4 h-4" />
-                <span>แจ้งลา / ไปราชการ</span>
-              </Link>
-              {(role === 'admin' ||
-                role === 'executive' ||
-                appUser?.assigned_features?.includes('admin_leave')) && (
-                <Link
-                  href="/admin/leave"
-                  className="p-3.5 px-4 rounded-2xl bg-indigo-500/10 hover:bg-indigo-500/15 border border-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-95"
-                >
-                  <LayoutDashboard className="w-4 h-4" />
-                  <span>แดชบอร์ดอนุมัติลา</span>
-                </Link>
-              )}
-            </div>
-
-            {/* GPS Info & Help Shortcut Box */}
-            <div className="p-4 bg-primary/5 border border-primary/10 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-foreground/70 mt-6">
-              <div className="flex items-start gap-2.5">
-                <Compass className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" />
-                <span>ระบบตรวจสอบพิกัดให้อยู่ในรัศมีบริเวณโรงเรียนสมคิดวิทยา</span>
+              {/* Subtle GPS radius footer */}
+              <div className="pt-2 border-t border-foreground/8 flex items-center justify-between gap-2 text-[11px] text-foreground/50">
+                <span className="flex items-center gap-1.5">
+                  <Compass className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
+                  <span>{isTh ? 'พื้นที่โรงเรียนสมคิดวิทยา' : 'Somkidvittaya School perimeter'}</span>
+                </span>
+                <span className="tabular-nums font-semibold">07:30 – 17:00</span>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowHelpModal(true)}
-                className="inline-flex items-center gap-1.5 text-primary hover:underline font-bold text-xs whitespace-nowrap self-end sm:self-center"
-              >
-                <HelpCircle className="w-3.5 h-3.5" />
-                <span>วิธีเปิดสิทธิ์ GPS บนมือถือ</span>
-              </button>
-            </div>
-          </div>
-        )}
-      </motion.div>
+            </>
+          )}
+        </div>
 
-      {/* Personal Monthly Status & School S.D. Benchmark */}
-      <PersonalAttendanceSummary
-        refreshTrigger={summaryRefreshKey}
-        onSummaryChange={(data, isCurrentMonth) => {
-          if (isCurrentMonth && data) {
-            setCurrentMonthSummary(data);
-          }
-        }}
-      />
+        {/* Integrated Single-Module Tabs: Monthly Summary | Ranking & Badges */}
+        <div
+          id="attendance-details-tabs"
+          className="border-t border-foreground/10 bg-background/40 p-5 sm:p-6 space-y-5"
+        >
+          <div
+            role="tablist"
+            aria-label={isTh ? 'ข้อมูลการเข้างานรายเดือน' : 'Monthly attendance tabs'}
+            className="grid grid-cols-2 p-1 rounded-2xl bg-foreground/[0.05] border border-foreground/10"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeBottomTab === 'summary'}
+              onClick={() => setActiveBottomTab('summary')}
+              className={`min-h-10 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                activeBottomTab === 'summary'
+                  ? 'bg-surface text-foreground shadow-2xs border border-foreground/10'
+                  : 'text-foreground/60 hover:text-foreground'
+              }`}
+            >
+              {isTh ? 'สถิติเดือนนี้' : 'Monthly Stats'}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeBottomTab === 'ranking'}
+              onClick={() => setActiveBottomTab('ranking')}
+              className={`min-h-10 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                activeBottomTab === 'ranking'
+                  ? 'bg-surface text-foreground shadow-2xs border border-foreground/10'
+                  : 'text-foreground/60 hover:text-foreground'
+              }`}
+            >
+              {isTh ? 'อันดับ & เหรียญรางวัล' : 'Rank & Badges'}
+            </button>
+          </div>
+
+          <div className={activeBottomTab === 'summary' ? 'block' : 'hidden'}>
+            <PersonalAttendanceSummary
+              embedded
+              refreshTrigger={summaryRefreshKey}
+              onSummaryChange={(data, isCurrentMonth) => {
+                if (isCurrentMonth && data) {
+                  setCurrentMonthSummary(data);
+                }
+              }}
+            />
+          </div>
+
+          {activeBottomTab === 'ranking' && (
+            <AttendanceCompetitionCard embedded summary={currentMonthSummary} />
+          )}
+        </div>
+      </motion.section>
 
       {/* Post-Punch & Preview Stats Spotlight Modal */}
       <PostPunchStatsModal

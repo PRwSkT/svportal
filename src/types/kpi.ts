@@ -2,6 +2,98 @@ export type KpiStatus = 'pending_self' | 'self_submitted' | 'completed';
 export type KpiGrade = 'A' | 'B+' | 'B' | 'C' | 'D';
 export type KpiQuarter = 'Q1' | 'Q2' | 'Q3' | 'Q4';
 
+export type KpiPeerStrategy =
+  | 'balanced_mix'
+  | 'same_department_only'
+  | 'cross_department_only'
+  | 'all_random';
+
+export type KpiPeerRelationshipType =
+  | 'same_department'
+  | 'cross_department'
+  | 'support_partner'
+  | 'random';
+
+export interface KpiPeerConfig {
+  peers_per_subject: number;
+  strategy: KpiPeerStrategy;
+  same_dept_count: number;
+  cross_dept_count: number;
+  prevent_mutual_pair: boolean;
+  avoid_previous_cycle: boolean;
+  exclude_executives_as_peers: boolean;
+  attendance_item_weight: number; // 0..1 (default 0.6)
+}
+
+export interface KpiAttendanceSnapshot {
+  startDate: string;
+  endDate: string;
+  presentDays: number;
+  elapsedWorkingDays: number;
+  lateCount: number;
+  absentCount: number;
+  leaveCount: number;
+  missingCheckoutCount: number;
+  earlyLeaveCount: number;
+  totalWorkedHours: number;
+  expectedWorkedHours: number;
+  disciplineScore: number;
+  hoursScore: number;
+  compositeScore: number; // 0..100
+  scale5Score: number; // 0..5
+  rank: number | null;
+  cohortSize: number;
+}
+
+export interface KpiPeerAssignment {
+  id: string;
+  cycle_id: string;
+  evaluation_id: string;
+  subject_personnel_id: string;
+  reviewer_personnel_id: string;
+  relationship_type: KpiPeerRelationshipType;
+  status: 'pending' | 'submitted';
+  assigned_at: string;
+  submitted_at: string | null;
+  subject?: {
+    id: string;
+    name_th: string;
+    position_th: string;
+    category?: string;
+    image_url?: string | null;
+  };
+  reviewer?: {
+    id: string;
+    name_th: string;
+    position_th: string;
+    category?: string;
+    image_url?: string | null;
+  };
+  review?: KpiPeerReview | null;
+}
+
+export interface KpiPeerReview {
+  id: string;
+  assignment_id: string;
+  evaluation_id: string;
+  scores: Record<string, number>;
+  strengths: string | null;
+  suggestions: string | null;
+  total_score: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface KpiPeerSummary {
+  peerReviewCount: number;
+  minPeerReviews: number;
+  isUnlockedForSubject: boolean;
+  peerTotalScore: number | null; // 0..100
+  questionAverages: Record<string, number>; // 1..5 per peer_1..peer_4
+  strengths: string[];
+  suggestions: string[];
+}
+
 export interface KpiCycle {
   id: string;
   title: string;
@@ -11,6 +103,11 @@ export interface KpiCycle {
   start_date: string | null;
   end_date: string | null;
   status: 'draft' | 'active' | 'closed';
+  supervisor_weight?: number;
+  peer_weight?: number;
+  peer_enabled?: boolean;
+  min_peer_reviews?: number;
+  peer_config?: KpiPeerConfig;
   created_at: string;
   updated_at: string;
 }
@@ -69,6 +166,13 @@ export interface KpiEvaluation {
   supervisor_improvements: string | null;
   supervisor_total_score: number | null;
   supervisor_submitted_at: string | null;
+
+  // Attendance & Peer Evaluation
+  attendance_score?: number | null;
+  attendance_snapshot?: KpiAttendanceSnapshot | null;
+  peer_total_score?: number | null;
+  peer_review_count?: number;
+  peer_summary?: KpiPeerSummary | null;
 
   // Final results
   final_score: number | null;

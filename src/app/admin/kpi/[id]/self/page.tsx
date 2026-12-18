@@ -6,11 +6,13 @@ import { useRouter } from 'next/navigation';
 import { KpiEvaluation, KpiTemplate } from '@/types/kpi';
 import { getEvaluationDetail, submitSelfEvaluation } from '../../actions';
 import { calculateKpiScoreSummaries } from '@/lib/kpi/scoring';
+import { isAttendanceLinkedKpiItem } from '@/lib/kpi/peer';
 import { toast } from 'sonner';
 import { motion } from 'framer-motion';
 import {
   ArrowLeft,
   CheckCircle2,
+  Clock,
   HelpCircle,
   Info,
   Loader2,
@@ -307,6 +309,37 @@ export default function SelfEvaluationPage({ params }: { params: Promise<{ id: s
                             )}
                           </div>
                         </div>
+
+                        {isAttendanceLinkedKpiItem(item.id) && evaluation.attendance_snapshot && (
+                          <div className="mb-3 p-3.5 rounded-2xl bg-indigo-50/80 border border-indigo-200 text-xs space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-extrabold text-indigo-900 flex items-center gap-1.5">
+                                <Clock className="w-4 h-4 text-indigo-600" />
+                                สถิติเวลาปฏิบัติงานจริงจากระบบลงเวลา (เชื่อมถ่วงน้ำหนัก 60% ร่วมกับผู้ประเมิน 40%)
+                              </span>
+                              <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-black">
+                                คะแนนระบบลงเวลา: {evaluation.attendance_snapshot.compositeScore}/100 ({evaluation.attendance_snapshot.scale5Score} / 5)
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px] text-slate-700">
+                              <div className="px-2.5 py-1.5 rounded-lg bg-white border border-indigo-100">
+                                มา: <strong>{evaluation.attendance_snapshot.presentDays}/{evaluation.attendance_snapshot.elapsedWorkingDays}</strong> วัน
+                              </div>
+                              <div className="px-2.5 py-1.5 rounded-lg bg-white border border-indigo-100">
+                                ชม.รวม: <strong>{evaluation.attendance_snapshot.totalWorkedHours}/{evaluation.attendance_snapshot.expectedWorkedHours}</strong> ชม.
+                              </div>
+                              <div className="px-2.5 py-1.5 rounded-lg bg-white border border-indigo-100">
+                                สาย: <strong>{evaluation.attendance_snapshot.lateCount}</strong> • ออกก่อน: <strong>{evaluation.attendance_snapshot.earlyLeaveCount}</strong>
+                              </div>
+                              <div className="px-2.5 py-1.5 rounded-lg bg-white border border-indigo-100">
+                                ขาด: <strong>{evaluation.attendance_snapshot.absentCount}</strong> • ไม่ลงออก: <strong>{evaluation.attendance_snapshot.missingCheckoutCount}</strong>
+                              </div>
+                              <div className="px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black">
+                                อันดับที่ {evaluation.attendance_snapshot.rank ?? '-'}
+                              </div>
+                            </div>
+                          </div>
+                        )}
 
                         {/* 1-5 Rating Selector */}
                         <div className="pt-2">

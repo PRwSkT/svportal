@@ -16,7 +16,86 @@ function cleanTranslationResult(text: string, targetLang: 'en' | 'zh'): string {
   return result;
 }
 
-async function translateSingle(text: string, targetLang: 'en' | 'zh'): Promise<string> {
+const TRANSLATE_GEMINI_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash-lite',
+] as const;
+
+const modelCooldownUntil = new Map<string, number>();
+const translationCache = new Map<string, { en: string; zh: string }>();
+
+async function translateEnZhViaGemini(trimmed: string): Promise<{ en: string; zh: string } | null> {
+  const geminiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  if (!geminiKey) return null;
+
+  const now = Date.now();
+  const prompt = `You are a professional educational translator for Somkidvittaya School.
+Translate the following text into British English ("en") and Simplified Chinese ("zh").
+Keep tone formal, friendly, clear, and suitable for school forms and announcements.
+IMPORTANT: When translating or mentioning "โรงเรียนสมคิดวิทยา" into Chinese, ALWAYS use "somkidvittaya学校" (lowercase s) exactly.
+Return strictly valid JSON: {"en":"...","zh":"..."}
+
+Text:
+${trimmed}`;
+
+  for (const model of TRANSLATE_GEMINI_MODELS) {
+    if ((modelCooldownUntil.get(model) || 0) > now) continue;
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': geminiKey,
+          },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.2,
+              responseMimeType: 'application/json',
+            },
+          }),
+          signal: AbortSignal.timeout(7000),
+        }
+      );
+
+      if (res.status === 429) {
+        modelCooldownUntil.set(model, Date.now() + 65 * 1000);
+        continue;
+      }
+      if (res.status === 404) {
+        modelCooldownUntil.set(model, Date.now() + 24 * 60 * 60 * 1000);
+        continue;
+      }
+      if (!res.ok) continue;
+
+      const data = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ thought?: boolean; text?: string }> } }>;
+      };
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const answerPart =
+        parts.find((p) => !p.thought && typeof p.text === 'string' && p.text.trim()) ||
+        parts[parts.length - 1];
+      const rawText = answerPart?.text?.trim();
+      if (!rawText) continue;
+
+      const parsed = JSON.parse(rawText) as { en?: string; zh?: string };
+      if (parsed?.en || parsed?.zh) {
+        return {
+          en: cleanTranslationResult(parsed.en || trimmed, 'en'),
+          zh: cleanTranslationResult(parsed.zh || trimmed, 'zh'),
+        };
+      }
+    } catch {
+      // Try next available model
+    }
+  }
+  return null;
+}
+
+async function translateSingleFallback(text: string, targetLang: 'en' | 'zh'): Promise<string> {
   const trimmed = text?.trim();
   if (!trimmed) return '';
 
@@ -24,67 +103,11 @@ async function translateSingle(text: string, targetLang: 'en' | 'zh'): Promise<s
   const isThai = /[\u0E00-\u0E7F]/.test(trimmed);
   const sourceLang = isThai ? 'th' : 'en';
 
-  // If source is already English and target is English, return original
   if (!isThai && targetLang === 'en') {
     return trimmed;
   }
 
-  // 1. Try Gemini API if key is available (Primary: gemini-3.8-flash -> fallback gemini-3.6-flash)
-  const geminiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
-  if (geminiKey) {
-    try {
-      const prompt = `You are a professional educational translator for Somkidvittaya School.
-Translate the following text to ${targetLang === 'zh' ? 'Simplified Chinese (中文)' : 'Professional English'}.
-Keep tone formal, friendly, clear, and suitable for school forms and announcements.
-${targetLang === 'zh' ? 'IMPORTANT: When translating or mentioning the school name "โรงเรียนสมคิดวิทยา" into Chinese, ALWAYS use "somkidvittaya学校" (lowercase s) exactly (do NOT transliterate as 松吉 or 森吉).' : ''}
-Return ONLY the translation without any quotes or explanations.
-
-Text:
-${trimmed}`;
-
-      for (const model of [
-        'gemini-3.8-flash',
-        'gemini-3.6-flash',
-        'gemini-3.5-flash-lite',
-        'gemini-3.1-flash-lite',
-        'gemini-2.5-flash-lite',
-      ]) {
-        try {
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-            {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'x-goog-api-key': geminiKey,
-              },
-              body: JSON.stringify({
-                contents: [{ role: 'user', parts: [{ text: prompt }] }],
-                generationConfig: { temperature: 0.2 },
-              }),
-              signal: AbortSignal.timeout(6000),
-            }
-          );
-
-          if (res.ok) {
-            const data = (await res.json()) as {
-              candidates?: Array<{ content?: { parts?: Array<{ thought?: boolean; text?: string }> } }>;
-            };
-            const parts = data?.candidates?.[0]?.content?.parts || [];
-            const answerPart = parts.find((p) => !p.thought && typeof p.text === 'string' && p.text.trim()) || parts[parts.length - 1];
-            const translated = answerPart?.text?.trim();
-            if (translated) return cleanTranslationResult(translated, targetLang);
-          }
-        } catch {
-          // Continue to next model if this one fails
-        }
-      }
-    } catch {
-      // Fall through to next provider
-    }
-  }
-
-  // 2. High-reliability MyMemory Translation API (fast, reliable JSON, no CAPTCHA)
+  // 1. High-reliability MyMemory Translation API
   try {
     const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(trimmed)}&langpair=${sourceLang}|${targetCode}`;
     const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
@@ -99,7 +122,7 @@ ${trimmed}`;
     console.warn(`[Translate MyMemory] Error translating to ${targetLang}:`, err);
   }
 
-  // 3. Fallback to Google Neural Machine Translation Endpoint
+  // 2. Fallback to Google Neural Machine Translation Endpoint
   try {
     const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sourceLang}&tl=${targetCode}&dt=t&q=${encodeURIComponent(
       trimmed
@@ -113,9 +136,9 @@ ${trimmed}`;
     });
 
     if (res.ok) {
-      const text = await res.text();
-      if (text.startsWith('[') || text.startsWith('{')) {
-        const data = JSON.parse(text);
+      const bodyText = await res.text();
+      if (bodyText.startsWith('[') || bodyText.startsWith('{')) {
+        const data = JSON.parse(bodyText);
         if (Array.isArray(data) && Array.isArray(data[0])) {
           const translatedParts = data[0].map((part: unknown) => (Array.isArray(part) ? part[0] : null)).filter(Boolean);
           if (translatedParts.length > 0) {
@@ -128,22 +151,35 @@ ${trimmed}`;
     console.warn(`[Translate Google] Error translating to ${targetLang}:`, err);
   }
 
-  // Fallback to original
   return cleanTranslationResult(trimmed, targetLang);
 }
 
 /**
- * Translates a text to both English and Chinese in parallel
+ * Translates text to both English and Chinese in 1 Gemini Flash Lite call (with cache + 429 cooldown + fallback)
  */
 export async function translateThaiToEnZh(text: string): Promise<{ en: string; zh: string }> {
-  if (!text || !text.trim()) {
+  const trimmed = text?.trim();
+  if (!trimmed) {
     return { en: '', zh: '' };
   }
 
+  const cached = translationCache.get(trimmed);
+  if (cached) return cached;
+
+  const geminiResult = await translateEnZhViaGemini(trimmed);
+  if (geminiResult) {
+    if (translationCache.size > 500) translationCache.clear();
+    translationCache.set(trimmed, geminiResult);
+    return geminiResult;
+  }
+
   const [en, zh] = await Promise.all([
-    translateSingle(text, 'en'),
-    translateSingle(text, 'zh'),
+    translateSingleFallback(trimmed, 'en'),
+    translateSingleFallback(trimmed, 'zh'),
   ]);
 
-  return { en, zh };
+  const result = { en, zh };
+  if (translationCache.size > 500) translationCache.clear();
+  translationCache.set(trimmed, result);
+  return result;
 }

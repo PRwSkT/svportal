@@ -37,21 +37,48 @@ export async function GET(request: Request) {
 
     const supabaseAdmin = getAdminClient();
 
-    const [attRes, holidayRes] = await Promise.all([
-      supabaseAdmin
+    const allAttendanceRecords: AttendanceRecordRow[] = [];
+    const PAGE_SIZE = 1000;
+    let from = 0;
+    while (true) {
+      const { data: pageRows, error: pageErr } = await supabaseAdmin
         .from('attendance_records')
         .select('id, user_id, date, check_in_time, check_out_time')
         .gte('date', monthStart)
-        .lte('date', monthEnd),
+        .lte('date', monthEnd)
+        .order('date', { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+      if (pageErr) throw pageErr;
+      if (!pageRows || pageRows.length === 0) break;
+      allAttendanceRecords.push(...(pageRows as AttendanceRecordRow[]));
+      if (pageRows.length < PAGE_SIZE) break;
+      from += PAGE_SIZE;
+    }
+
+    const [holidayRes, usersRes, personnelRes] = await Promise.all([
       supabaseAdmin
         .from('calendar_events')
         .select('title_th, start_date, end_date, is_holiday, category')
         .lte('start_date', monthEnd)
         .or(`end_date.gte.${monthStart},end_date.is.null`),
+      supabaseAdmin
+        .from('app_users')
+        .select('id, full_name, email'),
+      supabaseAdmin
+        .from('personnel')
+        .select('user_id, name_th'),
     ]);
 
-    if (attRes.error) {
-      throw attRes.error;
+    const userDisplayNames: Record<string, string> = {};
+    for (const u of usersRes.data || []) {
+      if (u.id) {
+        userDisplayNames[u.id] = u.full_name?.trim() || 'บุคลากร';
+      }
+    }
+    for (const p of personnelRes.data || []) {
+      if (p.user_id && p.name_th) {
+        userDisplayNames[p.user_id] = p.name_th;
+      }
     }
 
     const holidayEvents: HolidayEventRow[] = (holidayRes.data || []).filter(
@@ -59,12 +86,13 @@ export async function GET(request: Request) {
     );
 
     const summary = computeSchoolAttendanceSummary({
-      allMonthRecords: (attRes.data || []) as AttendanceRecordRow[],
+      allMonthRecords: allAttendanceRecords,
       holidayEvents,
       year,
       month,
       todayBangkok,
       currentUserId: userId,
+      userDisplayNames,
     });
 
     return NextResponse.json(summary, {

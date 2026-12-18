@@ -17,6 +17,8 @@ import {
   Film,
   ChevronDown,
   ChevronUp,
+  Sparkles,
+  Loader2,
 } from 'lucide-react';
 import { FocalPoint, MediaMode } from '@/lib/post-assistant/types';
 
@@ -27,6 +29,7 @@ export interface StudioPhotoItem {
   excluded: boolean;
   aiRejected: boolean;
   focalPoint: FocalPoint;
+  rotationDeg?: number;
   width?: number;
   height?: number;
 }
@@ -42,6 +45,9 @@ interface MediaDropzoneGridProps {
   onRestoreRejected: (id: string) => void;
   onRemovePhoto: (id: string) => void;
   onUpdateFocalPoint: (id: string, fp: FocalPoint) => void;
+  onCurateWithAI?: () => void;
+  isCuratingPhotos?: boolean;
+  curateProgressText?: string;
   videoFile: File | null;
   videoPreviewUrl: string | null;
   onSelectVideo: (file: File | null) => void;
@@ -61,6 +67,9 @@ export function MediaDropzoneGrid({
   onRestoreRejected,
   onRemovePhoto,
   onUpdateFocalPoint,
+  onCurateWithAI,
+  isCuratingPhotos,
+  curateProgressText,
   videoFile,
   videoPreviewUrl,
   onSelectVideo,
@@ -134,21 +143,43 @@ export function MediaDropzoneGrid({
         </div>
 
         {mediaMode === 'photo' && photos.length > 0 && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {onCurateWithAI && (
+              <button
+                type="button"
+                disabled={isCuratingPhotos}
+                onClick={onCurateWithAI}
+                title={isThai ? 'คัดภาพเสีย เรียงลำดับ ปรับกึ่งกลาง และแก้ภาพเอียงทุกชุด (ทีละ 25 ภาพ)' : 'AI Curate all photos in batches of 25'}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#6E0D22] text-[#E6E6D7] hover:opacity-90 disabled:opacity-50 transition-opacity"
+              >
+                {isCuratingPhotos ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {isCuratingPhotos
+                    ? curateProgressText || (isThai ? 'กำลังคัด...' : 'Curating...')
+                    : isThai
+                      ? 'AI คัดรูป'
+                      : 'AI Curate'}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => addInputRef.current?.click()}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#1B3A6B] text-white hover:bg-[#142d54] transition-colors"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#173D66] text-[#E6E6D7] hover:opacity-90 transition-opacity"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>{isThai ? 'เพิ่มรูป' : 'Add More'}</span>
+              <span>{isThai ? 'เพิ่มรูป' : 'Add'}</span>
             </button>
             <button
               type="button"
               onClick={() => replaceInputRef.current?.click()}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
             >
-              <span>{isThai ? 'เปลี่ยนชุดใหม่' : 'Replace All'}</span>
+              <span>{isThai ? 'เปลี่ยนชุด' : 'Replace'}</span>
             </button>
           </div>
         )}

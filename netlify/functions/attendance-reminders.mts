@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+
 /**
  * Netlify Scheduled Function: Attendance Check-In & Check-Out Reminders
  * Fires Mon-Fri at 07:00, 07:20, 17:00, and 17:20 Asia/Bangkok (UTC+7):
@@ -9,6 +11,16 @@
 export const config = {
   schedule: '0,20 0,10 * * 1-5',
 };
+
+function getEffectiveCronToken(): string {
+  if (process.env.CRON_SECRET) return process.env.CRON_SECRET;
+  const svcKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  if (!svcKey) return '';
+  return crypto
+    .createHmac('sha256', svcKey)
+    .update('svportal-attendance-reminders-cron')
+    .digest('hex');
+}
 
 function getBangkokSlot(now: Date): string | null {
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -43,12 +55,19 @@ export default async function handler() {
   }
 
   const baseUrl = process.env.URL || 'https://sv-portal.somkidvittaya.ac.th';
-  const cronSecret = process.env.CRON_SECRET || '';
+  const cronToken = getEffectiveCronToken();
+  if (!cronToken) {
+    console.error('[Scheduled Attendance Reminders] Missing CRON_SECRET and SUPABASE_SERVICE_ROLE_KEY; aborting.');
+    return new Response(JSON.stringify({ ok: false, error: 'Missing cron auth token' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
 
   const res = await fetch(`${baseUrl}/api/cron/attendance-reminders?slot=${slot}`, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${cronSecret}`,
+      Authorization: `Bearer ${cronToken}`,
     },
   });
 
