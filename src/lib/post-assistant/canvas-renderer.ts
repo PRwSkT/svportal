@@ -513,8 +513,8 @@ async function renderCoverCanvasElement(params: {
     } else if (!useSubBrandPngOverlay && effectiveStyle === 'left_gradient') {
       // Full-bleed photo (zero vertical edge/seam) with gentle horizontal focal shift so subjects sit cleanly to the right
       const adjFp: FocalPoint = {
-        x: Math.max(0.22, baseFp.x - (isWide ? 0.12 : 0.08)),
-        y: Math.min(baseFp.y, 0.46),
+        x: Math.max(0.18, baseFp.x - (isWide ? 0.12 : 0.08)),
+        y: Math.max(0.12, Math.min(0.9, baseFp.y)),
       };
       const { sx, sy, sw, sh } = computeCoverSourceCrop(
         src.width,
@@ -525,9 +525,9 @@ async function renderCoverCanvasElement(params: {
       );
       src.drawTo(ctx, sx, sy, sw, sh, 0, 0, params.targetW, params.targetH);
     } else {
-      // Bottom editorial (FB or IG): shift focal y upward into the clear upper safe zone
-      // so faces/subjects are never obscured by the bottom gradient & typography!
-      const safeY = Math.max(0.18, Math.min(0.65, baseFp.y + (isWide ? 0.08 : 0.1)));
+      // Bottom editorial (FB or IG): shift crop window slightly downward so faces/subjects sit in the clear upper safe zone
+      // Never clamp below 0.92 — subjects standing below tall backdrops/stages often sit at y=0.65..0.82!
+      const safeY = Math.max(0.18, Math.min(0.92, baseFp.y + (isWide ? 0.08 : 0.1)));
       const adjFp: FocalPoint = { x: baseFp.x, y: safeY };
       const { sx, sy, sw, sh } = computeCoverSourceCrop(
         src.width,
@@ -617,12 +617,20 @@ async function renderMainSubPhotoCanvas(params: {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D context unavailable');
 
+    // Lift subject slightly above the bottom contact footer watermark
+    const subFp: FocalPoint | undefined = params.focalPoint
+      ? {
+          x: params.focalPoint.x,
+          y: Math.max(0.12, Math.min(0.92, params.focalPoint.y + 0.05)),
+        }
+      : { x: 0.5, y: 0.55 };
+
     const { sx, sy, sw, sh } = computeCoverSourceCrop(
       src.width,
       src.height,
       params.targetW,
       params.targetH,
-      params.focalPoint
+      subFp
     );
     src.drawTo(ctx, sx, sy, sw, sh, 0, 0, params.targetW, params.targetH);
 
@@ -706,12 +714,20 @@ async function renderBrandedCanvas(params: {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D context unavailable');
 
+    // Lift subject slightly above the bottom contact footer watermark
+    const subFp: FocalPoint | undefined = params.focalPoint
+      ? {
+          x: params.focalPoint.x,
+          y: Math.max(0.12, Math.min(0.92, params.focalPoint.y + 0.05)),
+        }
+      : { x: 0.5, y: 0.55 };
+
     const { sx, sy, sw, sh } = computeCoverSourceCrop(
       src.width,
       src.height,
       params.targetW,
       params.targetH,
-      params.focalPoint
+      subFp
     );
     src.drawTo(ctx, sx, sy, sw, sh, 0, 0, params.targetW, params.targetH);
 

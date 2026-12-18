@@ -1089,6 +1089,13 @@ export function PostAssistantStudio() {
               fbPreviewUrl={effectiveFbPreviewUrl}
               igPreviewUrl={effectiveIgPreviewUrl}
               subPhotoPreviewUrls={activePhotos.slice(1, 5).map((p) => p.previewUrl)}
+              collagePhotos={activePhotos.slice(0, 5).map((p) => ({
+                id: p.id,
+                url: p.previewUrl,
+                focalPoint: p.focalPoint,
+                rotationDeg: p.rotationDeg || 0,
+              }))}
+              onUpdatePhotoFocalPoint={handleUpdateFocalPoint}
               isRenderingCovers={isRenderingCovers}
               headline={coverHeadline}
               onChangeHeadline={setCoverHeadline}

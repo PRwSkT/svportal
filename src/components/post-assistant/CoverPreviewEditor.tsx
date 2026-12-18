@@ -14,6 +14,7 @@ import {
   AlignLeft,
   AlignCenter,
   AlignRight,
+  Crosshair,
 } from 'lucide-react';
 import { BRAND_PROFILES } from '@/lib/post-assistant/brand-glossary';
 import {
@@ -23,14 +24,24 @@ import {
   CoverGraphicStyle,
   CoverHeadline,
   FbCollageLayout,
+  FocalPoint,
   PostQualityAssessment,
 } from '@/lib/post-assistant/types';
+
+export interface CollagePreviewPhoto {
+  id: string;
+  url: string;
+  focalPoint: FocalPoint;
+  rotationDeg: number;
+}
 
 interface CoverPreviewEditorProps {
   brand: BrandId;
   fbPreviewUrl: string | null;
   igPreviewUrl: string | null;
   subPhotoPreviewUrls?: string[];
+  collagePhotos?: CollagePreviewPhoto[];
+  onUpdatePhotoFocalPoint?: (photoId: string, fp: FocalPoint) => void;
   isRenderingCovers: boolean;
   headline: CoverHeadline;
   onChangeHeadline: (hl: CoverHeadline) => void;
@@ -172,13 +183,25 @@ function CoverStyleIcon({
 }
 
 function renderSubTile(
-  url: string | undefined,
+  photo: CollagePreviewPhoto | undefined,
+  fallbackUrl: string | undefined,
   idxLabel: string,
   aspectClass: string,
   overlayUrl: string | null | undefined,
   isMainBrand: boolean,
-  theme: { rgb: string; isLight: boolean }
+  theme: { rgb: string; isLight: boolean },
+  onOpenFocus?: (photo: CollagePreviewPhoto, label: string) => void
 ) {
+  const url = photo?.url || fallbackUrl;
+  const fx = photo ? Math.max(0, Math.min(1, photo.focalPoint.x)) : 0.5;
+  const fy = photo
+    ? Math.max(0.12, Math.min(0.92, photo.focalPoint.y + (isMainBrand ? 0.05 : 0)))
+    : 0.5;
+  const rot = photo?.rotationDeg || 0;
+  const rad = (Math.abs(rot) * Math.PI) / 180;
+  const isQuarter = Math.abs(rot) === 90 || Math.abs(rot) === 180;
+  const rotZoom = rot === 0 || isQuarter ? 1 : Math.abs(Math.cos(rad)) + Math.abs(Math.sin(rad)) + 0.02;
+
   const logoSrc = theme.isLight
     ? '/post-assistant/elements/sv-logo-navy.png'
     : '/post-assistant/elements/sv-logo-cream.png';
@@ -190,10 +213,31 @@ function renderSubTile(
     : 'linear-gradient(180deg, rgba(0,0,0,0.44) 0%, rgba(0,0,0,0) 100%)';
 
   return (
-    <div className={`${aspectClass} w-full h-full bg-slate-200 overflow-hidden relative`}>
+    <div
+      className={`${aspectClass} w-full h-full bg-slate-200 overflow-hidden relative group ${
+        photo && onOpenFocus ? 'cursor-pointer' : ''
+      }`}
+      onClick={() => {
+        if (photo && onOpenFocus) onOpenFocus(photo, idxLabel);
+      }}
+      title={photo && onOpenFocus ? `แตะเพื่อปรับจุดโฟกัส (${idxLabel})` : undefined}
+    >
       {url ? (
         <>
-          <img src={url} alt={idxLabel} className="w-full h-full object-cover" />
+          <img
+            src={url}
+            alt={idxLabel}
+            className="w-full h-full object-cover"
+            style={{
+              objectPosition: `${Math.round(fx * 100)}% ${Math.round(fy * 100)}%`,
+              transform: rot ? `rotate(${rot}deg) scale(${rotZoom.toFixed(3)})` : undefined,
+            }}
+          />
+          {photo && onOpenFocus && (
+            <span className="absolute top-1.5 right-1.5 z-10 inline-flex items-center justify-center w-6 h-6 rounded-full bg-black/55 text-white opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity pointer-events-none">
+              <Crosshair className="w-3.5 h-3.5" />
+            </span>
+          )}
           {isMainBrand ? (
             <>
               <div className="absolute inset-x-0 top-0 h-[24%] pointer-events-none" style={{ background: topScrim }} />
@@ -241,6 +285,8 @@ export function CoverPreviewEditor({
   fbPreviewUrl,
   igPreviewUrl,
   subPhotoPreviewUrls = [],
+  collagePhotos = [],
+  onUpdatePhotoFocalPoint,
   isRenderingCovers,
   headline,
   onChangeHeadline,
@@ -258,6 +304,13 @@ export function CoverPreviewEditor({
   const profile = BRAND_PROFILES[brand];
   const [showInsights, setShowInsights] = useState(false);
   const [logoPlatformTab, setLogoPlatformTab] = useState<'facebook' | 'instagram'>('facebook');
+  const [focusEditing, setFocusEditing] = useState<{ photo: CollagePreviewPhoto; label: string } | null>(null);
+
+  const leadPhoto = collagePhotos[0];
+  const subPhotos = collagePhotos.slice(1);
+  const handleOpenFocus = onUpdatePhotoFocalPoint
+    ? (photo: CollagePreviewPhoto, label: string) => setFocusEditing({ photo, label })
+    : undefined;
 
   const isMain = brand === 'main';
   const activeCiTheme =
@@ -389,64 +442,104 @@ export function CoverPreviewEditor({
             </div>
           ) : coverDesign.collageLayout === 'split_panorama_top' ? (
             <div className="rounded-xl overflow-hidden border border-slate-200 bg-white p-[2px] space-y-[3px]">
-              <div className="relative aspect-[2/1] w-full overflow-hidden bg-slate-900">
+              <div
+                className={`relative aspect-[2/1] w-full overflow-hidden bg-slate-900 group ${leadPhoto && handleOpenFocus ? 'cursor-pointer' : ''}`}
+                onClick={() => leadPhoto && handleOpenFocus?.(leadPhoto, isThai ? 'ภาพปก' : 'Cover')}
+              >
                 <img src={fbPreviewUrl} alt="Split Panorama Cover" className="w-full h-full object-cover" />
                 <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[3px] bg-white/95 pointer-events-none" />
+                {leadPhoto && handleOpenFocus && (
+                  <span className="absolute top-1.5 right-1.5 z-10 inline-flex items-center justify-center w-6 h-6 rounded-full bg-black/55 text-white opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity pointer-events-none">
+                    <Crosshair className="w-3.5 h-3.5" />
+                  </span>
+                )}
               </div>
               <div className="grid grid-cols-3 gap-[3px]">
-                {renderSubTile(subPhotoPreviewUrls[0], '#3', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme)}
-                {renderSubTile(subPhotoPreviewUrls[1], '#4', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme)}
-                {renderSubTile(subPhotoPreviewUrls[2], '#5', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme)}
+                {renderSubTile(subPhotos[0], subPhotoPreviewUrls[0], '#3', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme, handleOpenFocus)}
+                {renderSubTile(subPhotos[1], subPhotoPreviewUrls[1], '#4', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme, handleOpenFocus)}
+                {renderSubTile(subPhotos[2], subPhotoPreviewUrls[2], '#5', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme, handleOpenFocus)}
               </div>
             </div>
           ) : coverDesign.collageLayout === 'editorial_2_3' ? (
             <div className="rounded-xl overflow-hidden border border-slate-200 bg-white p-[2px] aspect-square grid grid-cols-2 gap-[3px]">
               <div className="grid grid-rows-2 gap-[3px] min-h-0">
-                <div className="w-full h-full overflow-hidden bg-slate-100">
+                <div
+                  className={`relative w-full h-full overflow-hidden bg-slate-100 group ${leadPhoto && handleOpenFocus ? 'cursor-pointer' : ''}`}
+                  onClick={() => leadPhoto && handleOpenFocus?.(leadPhoto, isThai ? 'ภาพปก' : 'Cover')}
+                >
                   <img src={fbPreviewUrl} alt="FB Cover" className="w-full h-full object-cover" />
+                  {leadPhoto && handleOpenFocus && (
+                    <span className="absolute top-1.5 right-1.5 z-10 inline-flex items-center justify-center w-6 h-6 rounded-full bg-black/55 text-white opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity pointer-events-none">
+                      <Crosshair className="w-3.5 h-3.5" />
+                    </span>
+                  )}
                 </div>
-                {renderSubTile(subPhotoPreviewUrls[0], '#2', 'min-h-0', profile.overlays.sub1x1, isMain, activeCiTheme)}
+                {renderSubTile(subPhotos[0], subPhotoPreviewUrls[0], '#2', 'min-h-0', profile.overlays.sub1x1, isMain, activeCiTheme, handleOpenFocus)}
               </div>
               <div className="grid grid-rows-3 gap-[3px] min-h-0">
-                {renderSubTile(subPhotoPreviewUrls[1], '#3', 'min-h-0', profile.overlays.sub4x3, isMain, activeCiTheme)}
-                {renderSubTile(subPhotoPreviewUrls[2], '#4', 'min-h-0', profile.overlays.sub4x3, isMain, activeCiTheme)}
-                {renderSubTile(subPhotoPreviewUrls[3], '#5', 'min-h-0', profile.overlays.sub4x3, isMain, activeCiTheme)}
+                {renderSubTile(subPhotos[1], subPhotoPreviewUrls[1], '#3', 'min-h-0', profile.overlays.sub4x3, isMain, activeCiTheme, handleOpenFocus)}
+                {renderSubTile(subPhotos[2], subPhotoPreviewUrls[2], '#4', 'min-h-0', profile.overlays.sub4x3, isMain, activeCiTheme, handleOpenFocus)}
+                {renderSubTile(subPhotos[3], subPhotoPreviewUrls[3], '#5', 'min-h-0', profile.overlays.sub4x3, isMain, activeCiTheme, handleOpenFocus)}
               </div>
             </div>
           ) : coverDesign.collageLayout === 'hero_wide_top' ? (
             <div className="rounded-xl overflow-hidden border border-slate-200 bg-white p-[2px] space-y-[3px]">
-              <div className="aspect-[3/2] w-full overflow-hidden bg-slate-100">
+              <div
+                className={`relative aspect-[3/2] w-full overflow-hidden bg-slate-100 group ${leadPhoto && handleOpenFocus ? 'cursor-pointer' : ''}`}
+                onClick={() => leadPhoto && handleOpenFocus?.(leadPhoto, isThai ? 'ภาพปก' : 'Cover')}
+              >
                 <img src={fbPreviewUrl} alt="Hero Wide Cover" className="w-full h-full object-cover" />
+                {leadPhoto && handleOpenFocus && (
+                  <span className="absolute top-1.5 right-1.5 z-10 inline-flex items-center justify-center w-6 h-6 rounded-full bg-black/55 text-white opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity pointer-events-none">
+                    <Crosshair className="w-3.5 h-3.5" />
+                  </span>
+                )}
               </div>
               <div className="grid grid-cols-3 gap-[3px]">
-                {renderSubTile(subPhotoPreviewUrls[0], '#2', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme)}
-                {renderSubTile(subPhotoPreviewUrls[1], '#3', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme)}
-                {renderSubTile(subPhotoPreviewUrls[2], '#4', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme)}
+                {renderSubTile(subPhotos[0], subPhotoPreviewUrls[0], '#2', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme, handleOpenFocus)}
+                {renderSubTile(subPhotos[1], subPhotoPreviewUrls[1], '#3', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme, handleOpenFocus)}
+                {renderSubTile(subPhotos[2], subPhotoPreviewUrls[2], '#4', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme, handleOpenFocus)}
               </div>
             </div>
           ) : coverDesign.collageLayout === 'tall_editorial_left' ? (
             <div className="rounded-xl overflow-hidden border border-slate-200 bg-white p-[2px] aspect-square grid grid-cols-3 gap-[3px]">
-              <div className="col-span-2 w-full h-full overflow-hidden bg-slate-100 min-h-0">
+              <div
+                className={`relative col-span-2 w-full h-full overflow-hidden bg-slate-100 min-h-0 group ${leadPhoto && handleOpenFocus ? 'cursor-pointer' : ''}`}
+                onClick={() => leadPhoto && handleOpenFocus?.(leadPhoto, isThai ? 'ภาพปก' : 'Cover')}
+              >
                 <img src={fbPreviewUrl} alt="Tall Cover" className="w-full h-full object-cover" />
+                {leadPhoto && handleOpenFocus && (
+                  <span className="absolute top-1.5 right-1.5 z-10 inline-flex items-center justify-center w-6 h-6 rounded-full bg-black/55 text-white opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity pointer-events-none">
+                    <Crosshair className="w-3.5 h-3.5" />
+                  </span>
+                )}
               </div>
               <div className="col-span-1 grid grid-rows-3 gap-[3px] min-h-0">
-                {renderSubTile(subPhotoPreviewUrls[0], '#2', 'min-h-0', profile.overlays.sub1x1, isMain, activeCiTheme)}
-                {renderSubTile(subPhotoPreviewUrls[1], '#3', 'min-h-0', profile.overlays.sub1x1, isMain, activeCiTheme)}
-                {renderSubTile(subPhotoPreviewUrls[2], '#4', 'min-h-0', profile.overlays.sub1x1, isMain, activeCiTheme)}
+                {renderSubTile(subPhotos[0], subPhotoPreviewUrls[0], '#2', 'min-h-0', profile.overlays.sub1x1, isMain, activeCiTheme, handleOpenFocus)}
+                {renderSubTile(subPhotos[1], subPhotoPreviewUrls[1], '#3', 'min-h-0', profile.overlays.sub1x1, isMain, activeCiTheme, handleOpenFocus)}
+                {renderSubTile(subPhotos[2], subPhotoPreviewUrls[2], '#4', 'min-h-0', profile.overlays.sub1x1, isMain, activeCiTheme, handleOpenFocus)}
               </div>
             </div>
           ) : (
             <div className="rounded-xl overflow-hidden border border-slate-200 bg-white p-[2px] space-y-[3px]">
               <div className="grid grid-cols-2 gap-[3px]">
-                <div className="aspect-square w-full overflow-hidden bg-slate-100">
+                <div
+                  className={`relative aspect-square w-full overflow-hidden bg-slate-100 group ${leadPhoto && handleOpenFocus ? 'cursor-pointer' : ''}`}
+                  onClick={() => leadPhoto && handleOpenFocus?.(leadPhoto, isThai ? 'ภาพปก' : 'Cover')}
+                >
                   <img src={fbPreviewUrl} alt="FB Cover" className="w-full h-full object-cover" />
+                  {leadPhoto && handleOpenFocus && (
+                    <span className="absolute top-1.5 right-1.5 z-10 inline-flex items-center justify-center w-6 h-6 rounded-full bg-black/55 text-white opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity pointer-events-none">
+                      <Crosshair className="w-3.5 h-3.5" />
+                    </span>
+                  )}
                 </div>
-                {renderSubTile(subPhotoPreviewUrls[0], '#2', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme)}
+                {renderSubTile(subPhotos[0], subPhotoPreviewUrls[0], '#2', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme, handleOpenFocus)}
               </div>
               <div className="grid grid-cols-3 gap-[3px]">
-                {renderSubTile(subPhotoPreviewUrls[1], '#3', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme)}
-                {renderSubTile(subPhotoPreviewUrls[2], '#4', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme)}
-                {renderSubTile(subPhotoPreviewUrls[3], '#5', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme)}
+                {renderSubTile(subPhotos[1], subPhotoPreviewUrls[1], '#3', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme, handleOpenFocus)}
+                {renderSubTile(subPhotos[2], subPhotoPreviewUrls[2], '#4', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme, handleOpenFocus)}
+                {renderSubTile(subPhotos[3], subPhotoPreviewUrls[3], '#5', 'aspect-square', profile.overlays.sub1x1, isMain, activeCiTheme, handleOpenFocus)}
               </div>
             </div>
           )}
@@ -744,6 +837,95 @@ export function CoverPreviewEditor({
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Quick Tap-to-Focus Modal for any collage tile */}
+      {focusEditing && onUpdatePhotoFocalPoint && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setFocusEditing(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+              <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                <Crosshair className="w-4 h-4 text-[#173D66]" />
+                <span>
+                  {isThai ? `แตะจุดโฟกัส (${focusEditing.label})` : `Tap Focal Point (${focusEditing.label})`}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFocusEditing(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 bg-slate-900 flex items-center justify-center">
+              <div
+                className="relative inline-block max-h-[65vh] cursor-crosshair select-none"
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const x = Math.max(0.05, Math.min(0.95, (e.clientX - rect.left) / rect.width));
+                  const y = Math.max(0.05, Math.min(0.95, (e.clientY - rect.top) / rect.height));
+                  const nextFp: FocalPoint = { x, y };
+                  onUpdatePhotoFocalPoint(focusEditing.photo.id, nextFp);
+                  setFocusEditing({
+                    ...focusEditing,
+                    photo: { ...focusEditing.photo, focalPoint: nextFp },
+                  });
+                }}
+              >
+                <img
+                  src={focusEditing.photo.url}
+                  alt={focusEditing.label}
+                  className="max-h-[65vh] w-auto rounded-lg block"
+                />
+                <div
+                  className="absolute w-7 h-7 -ml-3.5 -mt-3.5 rounded-full border-2 border-white bg-[#173D66]/65 shadow-lg pointer-events-none flex items-center justify-center"
+                  style={{
+                    left: `${focusEditing.photo.focalPoint.x * 100}%`,
+                    top: `${focusEditing.photo.focalPoint.y * 100}%`,
+                  }}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                </div>
+              </div>
+            </div>
+            <div className="px-4 py-3 flex items-center justify-between bg-slate-50 border-t border-slate-100 text-xs">
+              <span className="text-slate-600">
+                {Math.round(focusEditing.photo.focalPoint.x * 100)}%,{' '}
+                {Math.round(focusEditing.photo.focalPoint.y * 100)}%
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const center = { x: 0.5, y: 0.5 };
+                    onUpdatePhotoFocalPoint(focusEditing.photo.id, center);
+                    setFocusEditing({
+                      ...focusEditing,
+                      photo: { ...focusEditing.photo, focalPoint: center },
+                    });
+                  }}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium hover:bg-slate-100"
+                >
+                  {isThai ? 'กึ่งกลาง' : 'Centre'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFocusEditing(null)}
+                  className="px-3.5 py-1.5 rounded-lg bg-[#173D66] text-white font-semibold hover:bg-[#102d4d]"
+                >
+                  {isThai ? 'เสร็จสิ้น' : 'Done'}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

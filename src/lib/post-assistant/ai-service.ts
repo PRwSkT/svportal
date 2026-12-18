@@ -414,9 +414,11 @@ ${ANTI_AI_SLOP_PROMPT}
        - "white" (#FFFFFF with Navy #173D66 typography: crisp minimal gallery, exhibitions, clean academic showcases)
      * "design_reason_th": 1 concise sentence in formal platform Thai explaining why this layout, cover style, and CI tone fit the photos.
    - GRADIENT-SAFE SMART CROPPING & ALL-PHOTO AUTO-FRAMING ("cover_focal_point" & "photo_adjustments"):
-     * For the cover photo ("cover_focal_point" { x, y } in [0.0, 1.0]): locate the exact centre of key faces / primary subject so the crop NEVER decapitates anyone and NEVER places faces under the gradient overlay.
-     * For ALL kept photos ("photo_adjustments"): return { index, focal_x, focal_y, rotation_deg } for each image in "ordered_image_indices":
-       - "focal_x", "focal_y" in [0.0, 1.0]: exact centre of faces/main subject so square/3:2/4:5 crops always frame people cleanly.
+     * Coordinate convention: x = 0.0 (left edge) to 1.0 (right edge); y = 0.0 (top edge) to 1.0 (bottom edge).
+     * CRITICAL: ALWAYS target the ACTUAL HUMAN FACES / PEOPLE (eyes/heads of the main people) — NEVER target empty tent ceilings, sky, stage roofs, or tall backdrop arches above people. If people stand in the lower half of the photo (e.g. below a stage/banner/portrait arch), y MUST be 0.60–0.82 (do NOT default to 0.50!).
+     * For the cover photo ("cover_focal_point" { x, y } in [0.0, 1.0]): pinpoint the exact centre of the key people's faces so 1:1, 3:2, and 4:5 crops NEVER cut off faces or push people into the bottom gradient.
+     * For ALL kept photos ("photo_adjustments"): return { index, focal_x, focal_y, rotation_deg } for EVERY image in "ordered_image_indices":
+       - "focal_x", "focal_y" in [0.0, 1.0]: exact centre of human faces / main subject (estimate carefully per photo; e.g. 0.65–0.80 if people are in the lower third).
        - "rotation_deg": 0 if straight; -6 to +6 if horizon/wall is visibly tilted and needs straightening; or 90, -90, 180 ONLY if the photo is sideways/upside-down.
 3. HOOK ARCHETYPE SELECTION: Choose one archetype that differs from <recent_posts_avoid_repeating>:
    - micro_moment | parent_insight | paradigm_shift | process_over_product | curiosity_question | heritage_prestige
