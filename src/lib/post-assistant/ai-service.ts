@@ -44,8 +44,8 @@ type GeminiModelId = (typeof CAPTION_MODELS)[number] | (typeof CURATION_MODELS)[
 // In-memory cooldown tracker so we never hammer rate-limited (429) or overloaded (503) models repeatedly
 const rateLimitedUntil = new Map<string, number>();
 const RATE_LIMIT_COOLDOWN_MS = 65 * 1000;
-const OVERLOADED_COOLDOWN_MS = 30 * 1000;
-const TIMEOUT_COOLDOWN_MS = 20 * 1000;
+const OVERLOADED_COOLDOWN_MS = 90 * 1000;
+const TIMEOUT_COOLDOWN_MS = 60 * 1000;
 
 const VALID_HOOK_ARCHETYPES: HookArchetype[] = [
   'micro_moment',
@@ -190,7 +190,7 @@ async function callGeminiWithFallback(params: {
 }): Promise<{ json: JsonObject; modelUsed: string }> {
   const apiKey = getGeminiApiKey();
   const modelList = params.models && params.models.length > 0 ? params.models : CAPTION_MODELS;
-  const maxTotalMs = params.maxTotalMs ?? 36000;
+  const maxTotalMs = params.maxTotalMs ?? 24000;
   const startTime = Date.now();
   const errors: Array<{ model: string; statusCode?: number; aborted?: boolean; message: string }> = [];
 
@@ -200,26 +200,31 @@ async function callGeminiWithFallback(params: {
   const cooling = modelList.filter((m) => (rateLimitedUntil.get(m) || 0) > now);
   const orderedModels = ready.length > 0 ? [...ready, ...cooling] : [...modelList];
 
+  let slowFlashFailed = false;
+
   for (let i = 0; i < orderedModels.length; i++) {
     const model = orderedModels[i];
     const elapsed = Date.now() - startTime;
     const remainingMs = maxTotalMs - elapsed;
-    if (remainingMs < 4000) break;
+    if (remainingMs < 3500) break;
 
-    // If we are running low on time (<16s left), skip slower thinking models when a fast flash-lite fallback is available
+    const isLite = model.includes('flash-lite');
     const hasRemainingLite = orderedModels.slice(i + 1).some((m) => m.includes('flash-lite'));
-    if (!model.includes('flash-lite') && remainingMs < 16000 && hasRemainingLite) {
+
+    // Never waste time on a second slow Flash model if the first Flash already stalled (>4s) or time is tight (<14s)
+    if (!isLite && hasRemainingLite && (slowFlashFailed || remainingMs < 14000)) {
       continue;
     }
 
-    const defaultPerModel = model.includes('flash-lite')
-      ? 15000
+    const defaultPerModel = isLite
+      ? Math.min(13000, remainingMs)
       : i === 0
-        ? 10000
-        : 8000;
+        ? 7500
+        : 6000;
 
     const perModelTimeout = Math.min(params.timeoutMs ?? defaultPerModel, remainingMs);
 
+    const attemptStart = Date.now();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), perModelTimeout);
     try {
@@ -233,6 +238,7 @@ async function callGeminiWithFallback(params: {
       return result;
     } catch (err: unknown) {
       clearTimeout(timer);
+      const attemptDuration = Date.now() - attemptStart;
       const statusCode = (err as { statusCode?: number } | null)?.statusCode;
       const isAborted =
         (err instanceof Error && (err.name === 'AbortError' || /aborted|timeout/i.test(err.message))) ||
@@ -245,6 +251,9 @@ async function callGeminiWithFallback(params: {
 
       if (isAborted) {
         rateLimitedUntil.set(model, Date.now() + TIMEOUT_COOLDOWN_MS);
+      }
+      if (!isLite && (isAborted || attemptDuration >= 4000)) {
+        slowFlashFailed = true;
       }
 
       errors.push({ model, statusCode, aborted: isAborted, message: msg });
@@ -295,10 +304,10 @@ async function runConditionalSearchGrounding(brief: ActivityBrief): Promise<stri
   ].join('\n');
 
   const groundingOrder: readonly GeminiModelId[] = [
-    'gemini-3.1-flash-lite',
     'gemini-2.5-flash-lite',
+    'gemini-3.1-flash-lite',
   ];
-  const totalDeadline = Date.now() + 2500;
+  const totalDeadline = Date.now() + 2000;
 
   for (let i = 0; i < groundingOrder.length; i++) {
     const model = groundingOrder[i];
@@ -946,7 +955,7 @@ export async function generatePostWithAI(params: {
     brand === 'main' ? buildMainPhotoSystemInstruction() : buildSubBrandSystemInstruction(brand);
 
   const { json, modelUsed } = await callGeminiWithFallback({
-    maxTotalMs: Math.max(26000, 36000 - Math.min(searchElapsedMs, 3000)),
+    maxTotalMs: Math.max(19000, 23500 - Math.min(searchElapsedMs, 2500)),
     payload: {
       systemInstruction: { parts: [{ text: systemInstruction }] },
       contents: [{ role: 'user', parts }],
