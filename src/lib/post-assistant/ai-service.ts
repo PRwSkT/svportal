@@ -30,13 +30,13 @@ import {
 const CAPTION_MODELS = [
   'gemini-3.8-flash',
   'gemini-3.6-flash',
-  'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
+  'gemini-3.5-flash-lite',
   'gemini-2.5-flash-lite',
 ] as const;
 const CURATION_MODELS = [
-  'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
+  'gemini-3.5-flash-lite',
   'gemini-2.5-flash-lite',
 ] as const;
 type GeminiModelId = (typeof CAPTION_MODELS)[number] | (typeof CURATION_MODELS)[number];
@@ -190,7 +190,7 @@ async function callGeminiWithFallback(params: {
 }): Promise<{ json: JsonObject; modelUsed: string }> {
   const apiKey = getGeminiApiKey();
   const modelList = params.models && params.models.length > 0 ? params.models : CAPTION_MODELS;
-  const maxTotalMs = params.maxTotalMs ?? 24500;
+  const maxTotalMs = params.maxTotalMs ?? 36000;
   const startTime = Date.now();
   const errors: Array<{ model: string; statusCode?: number; aborted?: boolean; message: string }> = [];
 
@@ -204,22 +204,19 @@ async function callGeminiWithFallback(params: {
     const model = orderedModels[i];
     const elapsed = Date.now() - startTime;
     const remainingMs = maxTotalMs - elapsed;
-    if (remainingMs < 2500) break;
+    if (remainingMs < 4000) break;
 
-    // If we are running low on time (<10.5s left), skip slower thinking models when a fast flash-lite fallback is available
+    // If we are running low on time (<16s left), skip slower thinking models when a fast flash-lite fallback is available
     const hasRemainingLite = orderedModels.slice(i + 1).some((m) => m.includes('flash-lite'));
-    if (!model.includes('flash-lite') && remainingMs < 10500 && hasRemainingLite) {
+    if (!model.includes('flash-lite') && remainingMs < 16000 && hasRemainingLite) {
       continue;
     }
 
-    const defaultPerModel =
-      i === 0
-        ? model.includes('flash-lite')
-          ? 9000
-          : 13000
-        : model.includes('flash-lite')
-          ? 7000
-          : 9000;
+    const defaultPerModel = model.includes('flash-lite')
+      ? 15000
+      : i === 0
+        ? 10000
+        : 8000;
 
     const perModelTimeout = Math.min(params.timeoutMs ?? defaultPerModel, remainingMs);
 
@@ -298,11 +295,10 @@ async function runConditionalSearchGrounding(brief: ActivityBrief): Promise<stri
   ].join('\n');
 
   const groundingOrder: readonly GeminiModelId[] = [
-    'gemini-3.5-flash-lite',
     'gemini-3.1-flash-lite',
     'gemini-2.5-flash-lite',
   ];
-  const totalDeadline = Date.now() + 2600;
+  const totalDeadline = Date.now() + 2500;
 
   for (let i = 0; i < groundingOrder.length; i++) {
     const model = groundingOrder[i];
@@ -338,10 +334,6 @@ async function runConditionalSearchGrounding(brief: ActivityBrief): Promise<stri
       );
       if (res.status === 429) {
         rateLimitedUntil.set(model, Date.now() + RATE_LIMIT_COOLDOWN_MS);
-        continue;
-      }
-      if (res.status === 503) {
-        rateLimitedUntil.set(model, Date.now() + OVERLOADED_COOLDOWN_MS);
         continue;
       }
       if (!res.ok) continue;
@@ -954,7 +946,7 @@ export async function generatePostWithAI(params: {
     brand === 'main' ? buildMainPhotoSystemInstruction() : buildSubBrandSystemInstruction(brand);
 
   const { json, modelUsed } = await callGeminiWithFallback({
-    maxTotalMs: Math.max(19000, 24500 - Math.min(searchElapsedMs, 3000)),
+    maxTotalMs: Math.max(26000, 36000 - Math.min(searchElapsedMs, 3000)),
     payload: {
       systemInstruction: { parts: [{ text: systemInstruction }] },
       contents: [{ role: 'user', parts }],
