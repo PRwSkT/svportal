@@ -27,13 +27,25 @@ import {
   WebsiteEditorialContent,
 } from './types';
 
-const CAPTION_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'] as const;
-const CURATION_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'] as const;
+const CAPTION_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash-lite',
+] as const;
+const CURATION_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash-lite',
+] as const;
 type GeminiModelId = (typeof CAPTION_MODELS)[number] | (typeof CURATION_MODELS)[number];
 
-// In-memory 429 cooldown tracker so we never hammer a rate-limited model repeatedly
+// In-memory cooldown tracker so we never hammer rate-limited (429) or overloaded (503) models repeatedly
 const rateLimitedUntil = new Map<string, number>();
 const RATE_LIMIT_COOLDOWN_MS = 65 * 1000;
+const OVERLOADED_COOLDOWN_MS = 30 * 1000;
+const TIMEOUT_COOLDOWN_MS = 20 * 1000;
 
 const VALID_HOOK_ARCHETYPES: HookArchetype[] = [
   'micro_moment',
@@ -88,7 +100,7 @@ function buildPayloadForModel(
   payload: Record<string, unknown>,
   model: GeminiModelId
 ): Record<string, unknown> {
-  if (model !== 'gemini-3.5-flash-lite' && model !== 'gemini-3.1-flash-lite') return payload;
+  if (!model.includes('flash-lite')) return payload;
   const rawGenConfig = payload.generationConfig as Record<string, unknown> | undefined;
   if (!rawGenConfig || !('thinkingConfig' in rawGenConfig)) return payload;
   const restGenConfig = { ...rawGenConfig };
@@ -139,6 +151,7 @@ async function fetchSingleGeminiModel(params: {
   }
 
   if (res.status === 503) {
+    rateLimitedUntil.set(model, Date.now() + OVERLOADED_COOLDOWN_MS);
     const err = new Error(`${model} (503): ${parsedEnvelope?.error?.message || 'Service busy'}`) as Error & {
       statusCode?: number;
     };
@@ -166,8 +179,8 @@ async function fetchSingleGeminiModel(params: {
 /**
  * Quota-safe sequential fallback cascade (NEVER fires parallel hedged requests):
  * - Calls 1 model at a time so each user action consumes only 1 RPM instead of 3× RPM.
- * - Automatically skips models currently in 65s 429 cooldown.
- * - Falls back to the next model ONLY if the current model fails or times out.
+ * - Automatically skips models currently in 429/503/timeout cooldown.
+ * - Reserves guaranteed time budget for fast flash-lite fallback if primary Flash models stall.
  */
 async function callGeminiWithFallback(params: {
   payload: Record<string, unknown>;
@@ -177,11 +190,11 @@ async function callGeminiWithFallback(params: {
 }): Promise<{ json: JsonObject; modelUsed: string }> {
   const apiKey = getGeminiApiKey();
   const modelList = params.models && params.models.length > 0 ? params.models : CAPTION_MODELS;
-  const maxTotalMs = params.maxTotalMs ?? 24000;
+  const maxTotalMs = params.maxTotalMs ?? 24500;
   const startTime = Date.now();
-  const errors: string[] = [];
+  const errors: Array<{ model: string; statusCode?: number; aborted?: boolean; message: string }> = [];
 
-  // Prefer models not currently in 429 cooldown, but still try all as last resort
+  // Prefer models not currently in cooldown, but still try all as last resort
   const now = Date.now();
   const ready = modelList.filter((m) => (rateLimitedUntil.get(m) || 0) <= now);
   const cooling = modelList.filter((m) => (rateLimitedUntil.get(m) || 0) > now);
@@ -193,10 +206,22 @@ async function callGeminiWithFallback(params: {
     const remainingMs = maxTotalMs - elapsed;
     if (remainingMs < 2500) break;
 
-    const perModelTimeout = Math.min(
-      params.timeoutMs ?? (i === 0 ? 18000 : 12000),
-      remainingMs
-    );
+    // If we are running low on time (<10.5s left), skip slower thinking models when a fast flash-lite fallback is available
+    const hasRemainingLite = orderedModels.slice(i + 1).some((m) => m.includes('flash-lite'));
+    if (!model.includes('flash-lite') && remainingMs < 10500 && hasRemainingLite) {
+      continue;
+    }
+
+    const defaultPerModel =
+      i === 0
+        ? model.includes('flash-lite')
+          ? 9000
+          : 13000
+        : model.includes('flash-lite')
+          ? 7000
+          : 9000;
+
+    const perModelTimeout = Math.min(params.timeoutMs ?? defaultPerModel, remainingMs);
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), perModelTimeout);
@@ -212,8 +237,20 @@ async function callGeminiWithFallback(params: {
     } catch (err: unknown) {
       clearTimeout(timer);
       const statusCode = (err as { statusCode?: number } | null)?.statusCode;
-      const msg = err instanceof Error ? err.message : `${model}: Request failed`;
-      errors.push(msg);
+      const isAborted =
+        (err instanceof Error && (err.name === 'AbortError' || /aborted|timeout/i.test(err.message))) ||
+        controller.signal.aborted;
+      const msg = isAborted
+        ? `${model}: หมดเวลาเชื่อมต่อ (${Math.round(perModelTimeout / 1000)}s)`
+        : err instanceof Error
+          ? err.message
+          : `${model}: Request failed`;
+
+      if (isAborted) {
+        rateLimitedUntil.set(model, Date.now() + TIMEOUT_COOLDOWN_MS);
+      }
+
+      errors.push({ model, statusCode, aborted: isAborted, message: msg });
       // Fail fast on non-retryable client/auth errors (400, 401, 403) so we don't waste fallback quota
       if (statusCode === 400 || statusCode === 401 || statusCode === 403) {
         throw err;
@@ -222,7 +259,19 @@ async function callGeminiWithFallback(params: {
     }
   }
 
-  throw new Error(errors[errors.length - 1] || 'Gemini API unavailable');
+  const allRateLimited = errors.length > 0 && errors.every((e) => e.statusCode === 429);
+  if (allRateLimited) {
+    throw new Error('โควต้า AI (Gemini) เต็มชั่วคราว กรุณารอประมาณ 1 นาทีแล้วกดลองใหม่อีกครั้ง');
+  }
+  const allBusyOrTimeout =
+    errors.length > 0 && errors.every((e) => e.statusCode === 503 || e.statusCode === 429 || e.aborted);
+  if (allBusyOrTimeout) {
+    throw new Error(
+      'ระบบ AI (Gemini) กำลังมีผู้ใช้งานหนาแน่นชั่วคราว กรุณากดลองใหม่อีกครั้งในอีก 10–15 วินาที'
+    );
+  }
+
+  throw new Error(errors[errors.length - 1]?.message || 'ไม่สามารถเชื่อมต่อระบบ AI ได้ในขณะนี้ กรุณาลองใหม่');
 }
 
 function shouldRunSearchGrounding(brief: ActivityBrief, forceEnable?: boolean): boolean {
@@ -251,8 +300,9 @@ async function runConditionalSearchGrounding(brief: ActivityBrief): Promise<stri
   const groundingOrder: readonly GeminiModelId[] = [
     'gemini-3.5-flash-lite',
     'gemini-3.1-flash-lite',
+    'gemini-2.5-flash-lite',
   ];
-  const totalDeadline = Date.now() + 3500;
+  const totalDeadline = Date.now() + 2600;
 
   for (let i = 0; i < groundingOrder.length; i++) {
     const model = groundingOrder[i];
@@ -288,6 +338,10 @@ async function runConditionalSearchGrounding(brief: ActivityBrief): Promise<stri
       );
       if (res.status === 429) {
         rateLimitedUntil.set(model, Date.now() + RATE_LIMIT_COOLDOWN_MS);
+        continue;
+      }
+      if (res.status === 503) {
+        rateLimitedUntil.set(model, Date.now() + OVERLOADED_COOLDOWN_MS);
         continue;
       }
       if (!res.ok) continue;
@@ -900,7 +954,7 @@ export async function generatePostWithAI(params: {
     brand === 'main' ? buildMainPhotoSystemInstruction() : buildSubBrandSystemInstruction(brand);
 
   const { json, modelUsed } = await callGeminiWithFallback({
-    maxTotalMs: Math.max(17000, 23500 - searchElapsedMs),
+    maxTotalMs: Math.max(19000, 24500 - Math.min(searchElapsedMs, 3000)),
     payload: {
       systemInstruction: { parts: [{ text: systemInstruction }] },
       contents: [{ role: 'user', parts }],
