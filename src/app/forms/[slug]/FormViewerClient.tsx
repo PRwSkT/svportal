@@ -40,6 +40,8 @@ const UI_TEXT: Record<SupportedLang, {
   prevSection: string;
   sectionLabel: string;
   ofLabel: string;
+  ratingLow: string;
+  ratingHigh: string;
 }> = {
   th: {
     schoolName: 'โรงเรียนสมคิดวิทยา',
@@ -58,12 +60,14 @@ const UI_TEXT: Record<SupportedLang, {
     loginButton: 'เข้าสู่ระบบสำหรับบุคลากร',
     validationError: 'กรุณากรอกข้อมูลในช่องที่จำเป็นให้ครบถ้วน',
     submittingAs: 'ส่งในนาม',
-    publicGuestBadge: 'แบบฟอร์มสาธารณะ (บุคคลทั่วไป)',
+    publicGuestBadge: 'แบบฟอร์มสาธารณะ',
     switchAccount: 'สลับบัญชี',
     nextSection: 'ถัดไป',
     prevSection: 'ย้อนกลับ',
     sectionLabel: 'ส่วนที่',
     ofLabel: 'จาก',
+    ratingLow: 'น้อยที่สุด',
+    ratingHigh: 'มากที่สุด',
   },
   en: {
     schoolName: 'Somkidvittaya School',
@@ -82,12 +86,14 @@ const UI_TEXT: Record<SupportedLang, {
     loginButton: 'Sign in to access',
     validationError: 'Please fill in all required fields.',
     submittingAs: 'Submitting as',
-    publicGuestBadge: 'Public Form (Guest)',
+    publicGuestBadge: 'Public Form',
     switchAccount: 'Switch account',
     nextSection: 'Next',
     prevSection: 'Back',
     sectionLabel: 'Section',
     ofLabel: 'of',
+    ratingLow: 'Lowest',
+    ratingHigh: 'Highest',
   },
   zh: {
     schoolName: 'Somkidvittaya学校',
@@ -106,12 +112,14 @@ const UI_TEXT: Record<SupportedLang, {
     loginButton: '教职工登录',
     validationError: '请完整填写所有必填项目。',
     submittingAs: '提交身份',
-    publicGuestBadge: '公开表单（访客）',
+    publicGuestBadge: '公开表单',
     switchAccount: '切换账号',
     nextSection: '下一步',
     prevSection: '上一步',
     sectionLabel: '部分',
     ofLabel: '/',
+    ratingLow: '非常不满意',
+    ratingHigh: '非常满意',
   },
 };
 
@@ -1182,10 +1190,10 @@ export default function FormViewerClient({
         <motion.div
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="bg-white rounded-3xl max-w-lg w-full p-8 sm:p-10 shadow-xl border border-slate-200 text-center relative overflow-hidden"
+          className="bg-white rounded-2xl max-w-lg w-full p-8 sm:p-10 shadow-sm border border-[#173D66]/12 text-center relative overflow-hidden"
         >
-          {/* Top Brand Strip */}
-          <div className="h-3 bg-[#7B1C3E] absolute top-0 left-0 right-0" />
+          {/* Top Brand Hairline */}
+          <div className="h-[3px] bg-[#6E0D22] absolute top-0 left-0 right-0" />
 
           {/* School Emblem */}
           <div className="mb-6 mt-2">
@@ -1194,19 +1202,19 @@ export default function FormViewerClient({
               alt="School Logo"
               width={160}
               height={80}
-              className="h-16 w-auto mx-auto object-contain"
+              className="h-14 w-auto mx-auto object-contain"
             />
           </div>
 
-          <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto mb-4 shadow-xs">
-            <CheckCircle2 className="w-9 h-9" />
+          <div className="w-12 h-12 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-700 flex items-center justify-center mx-auto mb-5">
+            <CheckCircle2 className="w-6 h-6" />
           </div>
 
-          <h2 className="text-2xl font-bold text-slate-900 mb-2">{thankTitle}</h2>
+          <h2 className="text-xl font-bold text-[#173D66] mb-2">{thankTitle}</h2>
           <p className="text-sm text-slate-600 leading-relaxed mb-8">{thankMsg}</p>
 
-          <div className="p-4 bg-slate-50 border border-slate-100 rounded-2xl text-xs text-slate-500 mb-6">
-            <div className="font-semibold text-slate-700 mb-1">{t.schoolName}</div>
+          <div className="py-3.5 px-4 bg-[#F7F6F1] border border-[#173D66]/10 rounded-xl text-xs text-slate-500 mb-6">
+            <div className="font-semibold text-[#173D66] mb-0.5">{t.schoolName}</div>
             <div>{t.subTitle}</div>
           </div>
 
@@ -1218,7 +1226,7 @@ export default function FormViewerClient({
                 setSectionHistory([0]);
                 setIsSubmitted(false);
               }}
-              className="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-white hover:bg-[#F7F6F1] border border-[#173D66]/20 text-[#173D66] rounded-xl text-xs font-semibold transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               {t.submitAnother}
@@ -1234,35 +1242,35 @@ export default function FormViewerClient({
   const formDesc = getLocalized(initialForm.description);
 
   return (
-    <div className="min-h-screen bg-[#F5F4F2] pb-20 font-sans text-slate-800">
-      {/* Official School CI Top Bar */}
-      <header className="bg-[#7B1C3E] text-white shadow-md sticky top-0 z-30">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
+    <div className="min-h-screen bg-[#F7F6F1] pb-20 font-sans text-[#1E242B]">
+      {/* Refined International School Crest Bar */}
+      <header className="bg-white/95 backdrop-blur-sm border-b border-[#173D66]/10 sticky top-0 z-30">
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           {/* Logo & School Branding */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <Image
               src="/logo2.png"
               alt="โรงเรียนสมคิดวิทยา"
               width={140}
               height={70}
-              className="h-10 w-auto object-contain brightness-0 invert drop-shadow-xs"
+              className="h-9 w-auto object-contain shrink-0"
             />
-            <div className="border-l border-white/25 pl-3 hidden sm:block">
-              <div className="text-xs font-bold tracking-wide uppercase leading-tight">
+            <div className="border-l border-[#173D66]/15 pl-3 hidden sm:block min-w-0">
+              <div className="text-[13px] font-bold text-[#173D66] leading-tight truncate">
                 {t.schoolName}
               </div>
-              <div className="text-[10px] text-white/80">{t.subTitle}</div>
+              <div className="text-[11px] text-slate-500 truncate">{t.subTitle}</div>
             </div>
           </div>
 
           {/* Trilingual Switcher (Survey Forms) OR Locked Subject Indicator (Quiz/Exam) */}
           {!isQuiz ? (
-            <div className="flex items-center bg-black/25 backdrop-blur-md rounded-xl p-1 border border-white/20 shadow-xs">
+            <div className="flex items-center bg-[#F2F1EA] rounded-lg p-0.5 border border-[#173D66]/10 shrink-0">
               <button
                 type="button"
                 onClick={() => setLang('th')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
-                  lang === 'th' ? 'bg-white text-[#7B1C3E] shadow-sm' : 'text-white/80 hover:text-white'
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
+                  lang === 'th' ? 'bg-white text-[#173D66] shadow-2xs' : 'text-slate-500 hover:text-[#173D66]'
                 }`}
               >
                 ไทย
@@ -1270,8 +1278,8 @@ export default function FormViewerClient({
               <button
                 type="button"
                 onClick={() => setLang('en')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
-                  lang === 'en' ? 'bg-white text-[#1B3A6B] shadow-sm' : 'text-white/80 hover:text-white'
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
+                  lang === 'en' ? 'bg-white text-[#173D66] shadow-2xs' : 'text-slate-500 hover:text-[#173D66]'
                 }`}
               >
                 EN
@@ -1279,18 +1287,18 @@ export default function FormViewerClient({
               <button
                 type="button"
                 onClick={() => setLang('zh')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
-                  lang === 'zh' ? 'bg-white text-rose-800 shadow-sm' : 'text-white/80 hover:text-white'
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
+                  lang === 'zh' ? 'bg-white text-[#173D66] shadow-2xs' : 'text-slate-500 hover:text-[#173D66]'
                 }`}
               >
                 中文
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-black/25 backdrop-blur-md rounded-xl border border-white/20 shadow-xs text-xs font-bold text-white/95">
-              <Award className="w-3.5 h-3.5 text-amber-300" />
+            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-[#F2F1EA] rounded-lg border border-[#173D66]/12 text-xs font-semibold text-[#173D66]">
+              <Award className="w-3.5 h-3.5 text-[#6E0D22]" />
               <span>
-                {lang === 'en' ? 'English Exam' : lang === 'zh' ? '中文试卷 (Chinese Exam)' : 'แบบทดสอบออนไลน์'}
+                {lang === 'en' ? 'English Exam' : lang === 'zh' ? '中文试卷' : 'แบบทดสอบออนไลน์'}
               </span>
             </div>
           )}
@@ -1449,55 +1457,48 @@ export default function FormViewerClient({
       </AnimatePresence>
 
       {/* Main Form Container */}
-      <main className={`max-w-3xl mx-auto px-4 sm:px-6 pt-6 ${antiCheat?.block_clipboard ? 'select-none' : ''}`}>
-        <form onSubmit={handleSubmit} className="space-y-5">
+      <main className={`max-w-2xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 ${antiCheat?.block_clipboard ? 'select-none' : ''}`}>
+        <form onSubmit={handleSubmit} className="space-y-4">
           {/* Form Header Banner (Default school banner or custom uploaded banner) */}
           {initialForm.banner_url !== 'none' && (
-            <div className="w-full rounded-3xl overflow-hidden border border-slate-200/80 shadow-xs">
+            <div className="w-full rounded-xl overflow-hidden border border-[#173D66]/10 bg-white">
               <img
                 src={initialForm.banner_url || '/images/default-form-banner.png'}
                 alt={formTitle}
-                className="w-full max-h-72 object-cover object-center"
+                className="w-full max-h-64 object-cover object-center"
               />
             </div>
           )}
 
           {/* Form Header Card */}
-          <div className="bg-white rounded-3xl border-t-8 border-t-[#7B1C3E] border border-slate-200/80 p-6 sm:p-8 shadow-sm">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#7B1C3E] mb-2 uppercase tracking-wider">
-              <span>{t.schoolName}</span>
-              <span className="text-slate-300">•</span>
-              <span className="text-slate-500 font-normal">Official Online Form</span>
-            </div>
-
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 leading-tight">
+          <div className="bg-white rounded-xl border-t-[3px] border-t-[#6E0D22] border border-[#173D66]/12 p-6 sm:p-8 shadow-[0_1px_2px_rgba(23,61,102,0.04)]">
+            <h1 className="text-xl sm:text-[26px] font-bold text-[#173D66] leading-snug tracking-[-0.015em]">
               {formTitle}
             </h1>
 
             {formDesc && (
-              <p className="text-sm text-slate-600 mt-3 whitespace-pre-wrap leading-relaxed">
+              <p className="text-[14.5px] text-slate-600 mt-3.5 whitespace-pre-wrap leading-relaxed">
                 {formDesc}
               </p>
             )}
 
-            <div className="mt-6 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-              <span className="text-rose-600 font-medium">* {t.requiredBadge}</span>
+            <div className="mt-6 pt-4 border-t border-[#173D66]/10 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+              <span className="text-[#6E0D22] font-medium">* {t.requiredBadge}</span>
               {currentUser ? (
-                <div className="flex items-center gap-2 text-slate-500 max-w-[280px] sm:max-w-xs">
+                <div className="flex items-center gap-2 max-w-[280px] sm:max-w-xs">
                   <span className="truncate">
-                    {t.submittingAs}: <strong className="font-semibold text-slate-700">{currentUser.email}</strong>
+                    {t.submittingAs}: <strong className="font-semibold text-[#173D66]">{currentUser.email}</strong>
                   </span>
                   <Link
                     href={`/login?redirect=/forms/${initialForm.slug}`}
-                    className="text-xs text-[#7B1C3E] hover:underline whitespace-nowrap font-medium"
+                    className="text-xs text-[#6E0D22] hover:underline whitespace-nowrap font-medium"
                     title={t.switchAccount}
                   >
                     ({t.switchAccount})
                   </Link>
                 </div>
               ) : (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-medium text-[11px]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <span className="text-xs text-slate-500">
                   {t.publicGuestBadge}
                 </span>
               )}
@@ -1506,15 +1507,13 @@ export default function FormViewerClient({
 
           {/* Section Step Progress Bar (Branched Mode Only) */}
           {isBranchedMode && formSections.length > 1 && (
-            <div className="bg-white rounded-2xl border border-slate-200/80 px-5 py-3.5 shadow-2xs flex items-center justify-between gap-4">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#1B3A6B] shrink-0">
-                <span>
-                  {t.sectionLabel} {currentSectionIdx + 1} {t.ofLabel} {formSections.length}
-                </span>
-              </div>
-              <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+            <div className="px-1 pt-1 flex items-center justify-between gap-4">
+              <span className="text-xs font-semibold text-[#173D66] shrink-0">
+                {t.sectionLabel} {currentSectionIdx + 1} {t.ofLabel} {formSections.length}
+              </span>
+              <div className="flex-1 h-1 bg-[#E6E6D7] rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-[#7B1C3E] rounded-full transition-all duration-300"
+                  className="h-full bg-[#6E0D22] rounded-full transition-all duration-300"
                   style={{ width: `${Math.min(100, Math.round(((currentSectionIdx + 1) / formSections.length) * 100))}%` }}
                 />
               </div>
@@ -1522,7 +1521,7 @@ export default function FormViewerClient({
           )}
 
           {/* Render Form Elements in Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {(() => {
               let quizQuestionCounter = 0;
               return visibleFields.map((field) => {
@@ -1567,10 +1566,10 @@ export default function FormViewerClient({
                 return (
                   <div
                     key={field.id}
-                    className="col-span-full bg-[#1B3A6B] text-white rounded-2xl p-5 shadow-xs border-l-4 border-l-[#7B1C3E]"
+                    className="col-span-full bg-white rounded-xl border border-[#173D66]/12 border-l-[3px] border-l-[#173D66] px-6 py-5 shadow-[0_1px_2px_rgba(23,61,102,0.03)]"
                   >
-                    <h3 className="text-base sm:text-lg font-bold">{fieldLabel}</h3>
-                    {fieldHelp && <p className="text-xs text-white/80 mt-1">{fieldHelp}</p>}
+                    <h2 className="text-base sm:text-lg font-bold text-[#173D66] leading-snug">{fieldLabel}</h2>
+                    {fieldHelp && <p className="text-[13.5px] text-slate-600 mt-1.5 leading-relaxed">{fieldHelp}</p>}
                   </div>
                 );
               }
@@ -1583,23 +1582,16 @@ export default function FormViewerClient({
                 return (
                   <div
                     key={field.id}
-                    className={`${colSpanClass} bg-gradient-to-br from-indigo-50/80 to-slate-50 rounded-2xl border border-indigo-100/90 p-5 sm:p-6 shadow-2xs`}
+                    className={`${colSpanClass} bg-[#F2F1EA] border-l-2 border-l-[#173D66] rounded-r-lg px-5 py-3.5`}
                   >
-                    <div className="flex items-start gap-3">
-                      <div className="p-2 rounded-xl bg-indigo-100 text-indigo-700 shrink-0 mt-0.5">
-                        <Info className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        {fieldLabel && !isDummyTitle && (
-                          <h3 className="text-base font-bold text-slate-900 leading-snug">{fieldLabel}</h3>
-                        )}
-                        {fieldHelp && (
-                          <p className="text-xs sm:text-sm text-slate-600 mt-1 whitespace-pre-wrap leading-relaxed">
-                            {fieldHelp}
-                          </p>
-                        )}
-                      </div>
-                    </div>
+                    {fieldLabel && !isDummyTitle && (
+                      <h3 className="text-sm font-bold text-[#173D66] leading-snug">{fieldLabel}</h3>
+                    )}
+                    {fieldHelp && (
+                      <p className="text-[13px] text-slate-600 mt-1 whitespace-pre-wrap leading-relaxed">
+                        {fieldHelp}
+                      </p>
+                    )}
                   </div>
                 );
               }
@@ -1616,16 +1608,16 @@ export default function FormViewerClient({
                 return (
                   <div
                     key={field.id}
-                    className={`${colSpanClass} bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs`}
+                    className={`${colSpanClass} bg-white rounded-xl border border-[#173D66]/12 p-5 sm:p-6`}
                   >
                     {fieldLabel && !isDummyImageTitle && (
-                      <h3 className="text-base font-bold text-slate-900 mb-3">{fieldLabel}</h3>
+                      <h3 className="text-sm font-bold text-[#173D66] mb-3">{fieldLabel}</h3>
                     )}
-                    <div className="rounded-xl overflow-hidden border border-slate-100 bg-slate-50/60 p-2 flex items-center justify-center">
+                    <div className="rounded-lg overflow-hidden border border-[#173D66]/10 bg-[#F7F6F1] p-2 flex items-center justify-center">
                       <img
                         src={field.image_url}
                         alt={fieldLabel || 'รูปภาพประกอบ'}
-                        className="max-h-96 w-auto object-contain rounded-lg shadow-2xs"
+                        className="max-h-96 w-auto object-contain rounded"
                       />
                     </div>
                     {fieldHelp && (
@@ -1637,32 +1629,31 @@ export default function FormViewerClient({
 
               // 4. Interactive Input Questions
               return (
-                <motion.div
+                <div
                   key={field.id}
                   id={`field-${field.field_key}`}
-                  layout
-                  className={`${colSpanClass} bg-white rounded-2xl border p-5 sm:p-6 shadow-2xs transition-all ${
+                  className={`${colSpanClass} bg-white rounded-xl border p-5 sm:p-6 shadow-[0_1px_2px_rgba(23,61,102,0.03)] transition-colors ${
                     isError
-                      ? 'border-rose-400 ring-2 ring-rose-100 bg-rose-50/10'
-                      : 'border-slate-200/90'
+                      ? 'border-rose-400 ring-2 ring-rose-100 bg-rose-50/15'
+                      : 'border-[#173D66]/12'
                   }`}
                 >
                   {/* Field Label & Required asterisk & Points badge */}
-                  <div className="flex items-start justify-between gap-3 mb-3">
+                  <div className="flex items-start justify-between gap-3 mb-3.5">
                     <div>
-                      <label className="block text-sm font-bold text-slate-900 leading-snug">
+                      <label className="block text-[15px] font-semibold text-[#182230] leading-snug">
                         {fieldLabel}
                         {field.is_required && (
-                          <span className="text-rose-500 ml-1 text-base leading-none">*</span>
+                          <span className="text-[#6E0D22] ml-1">*</span>
                         )}
                       </label>
                       {fieldHelp && (
-                        <p className="text-xs text-slate-500 mt-1 leading-relaxed">{fieldHelp}</p>
+                        <p className="text-[13px] text-slate-500 mt-1 leading-relaxed">{fieldHelp}</p>
                       )}
                     </div>
                     {isQuiz && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 shrink-0 shadow-2xs">
-                        <Award className="w-3.5 h-3.5 text-amber-600" />
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-[#F2F1EA] text-[#173D66] border border-[#173D66]/12 shrink-0">
+                        <Award className="w-3.5 h-3.5 text-[#6E0D22]" />
                         <span>{field.quiz_config?.points ?? 1} คะแนน</span>
                       </span>
                     )}
@@ -1716,7 +1707,7 @@ export default function FormViewerClient({
                               ? `${fieldLabel} (พิมพ์อย่างน้อย 3 ตัวอักษรเพื่อค้นหา)`
                               : fieldLabel
                           }
-                          className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#7B1C3E] focus:bg-white transition-all"
+                          className="w-full px-3.5 py-2.5 bg-white border border-[#173D66]/20 hover:border-[#173D66]/40 rounded-lg text-base sm:text-[15px] text-[#182230] placeholder:text-slate-400 focus:outline-none focus:border-[#173D66] focus:ring-2 focus:ring-[#173D66]/10 transition-colors"
                         />
 
                         {/* Student Suggestion Dropdown */}
@@ -1775,7 +1766,7 @@ export default function FormViewerClient({
                         value={answers[field.field_key] || ''}
                         onChange={(e) => handleInputChange(field.field_key, e.target.value)}
                         placeholder={fieldLabel}
-                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#7B1C3E] focus:bg-white transition-all resize-y"
+                        className="w-full px-3.5 py-2.5 bg-white border border-[#173D66]/20 hover:border-[#173D66]/40 rounded-lg text-base sm:text-[15px] text-[#182230] placeholder:text-slate-400 focus:outline-none focus:border-[#173D66] focus:ring-2 focus:ring-[#173D66]/10 transition-colors resize-y"
                       />
                     )}
 
@@ -1786,23 +1777,23 @@ export default function FormViewerClient({
                         value={answers[field.field_key] || ''}
                         onChange={(e) => handleInputChange(field.field_key, e.target.value)}
                         placeholder="0"
-                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#7B1C3E] focus:bg-white transition-all"
+                        className="w-full px-3.5 py-2.5 bg-white border border-[#173D66]/20 hover:border-[#173D66]/40 rounded-lg text-base sm:text-[15px] text-[#182230] placeholder:text-slate-400 focus:outline-none focus:border-[#173D66] focus:ring-2 focus:ring-[#173D66]/10 transition-colors"
                       />
                     )}
 
                     {/* Radio Choice (Single select) */}
                     {field.field_type === 'radio' && (
-                      <div className="space-y-2.5 pt-1">
+                      <div className="space-y-2 pt-0.5">
                         {(field.options || []).map((opt) => {
                           const optLabel = getLocalized(opt.label);
                           const isChecked = answers[field.field_key] === opt.value;
                           return (
                             <label
                               key={opt.value}
-                              className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                              className={`flex items-center gap-3 px-3.5 py-3 rounded-lg border cursor-pointer transition-colors ${
                                 isChecked
-                                  ? 'border-[#7B1C3E] bg-[#7B1C3E]/5 text-[#7B1C3E] font-medium'
-                                  : 'border-slate-200 hover:border-slate-300 bg-white text-slate-700'
+                                  ? 'border-[#6E0D22] bg-[#6E0D22]/[0.035] text-[#173D66] font-medium'
+                                  : 'border-[#173D66]/14 hover:border-[#173D66]/35 hover:bg-[#F7F6F1]/60 bg-white text-[#2B333D]'
                               }`}
                             >
                               <input
@@ -1811,9 +1802,9 @@ export default function FormViewerClient({
                                 value={opt.value}
                                 checked={isChecked}
                                 onChange={() => handleInputChange(field.field_key, opt.value)}
-                                className="w-4 h-4 text-[#7B1C3E] focus:ring-[#7B1C3E] accent-[#7B1C3E]"
+                                className="w-4 h-4 accent-[#6E0D22] shrink-0"
                               />
-                              <span className="text-sm">{optLabel}</span>
+                              <span className="text-[14.5px] leading-snug">{optLabel}</span>
                             </label>
                           );
                         })}
@@ -1822,7 +1813,7 @@ export default function FormViewerClient({
 
                     {/* Checkbox (Multi select) */}
                     {field.field_type === 'checkbox' && (
-                      <div className="space-y-2.5 pt-1">
+                      <div className="space-y-2 pt-0.5">
                         {(field.options || []).map((opt) => {
                           const optLabel = getLocalized(opt.label);
                           const selectedArr = (answers[field.field_key] as string[]) || [];
@@ -1830,10 +1821,10 @@ export default function FormViewerClient({
                           return (
                             <label
                               key={opt.value}
-                              className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                              className={`flex items-center gap-3 px-3.5 py-3 rounded-lg border cursor-pointer transition-colors ${
                                 isChecked
-                                  ? 'border-[#7B1C3E] bg-[#7B1C3E]/5 text-[#7B1C3E] font-medium'
-                                  : 'border-slate-200 hover:border-slate-300 bg-white text-slate-700'
+                                  ? 'border-[#6E0D22] bg-[#6E0D22]/[0.035] text-[#173D66] font-medium'
+                                  : 'border-[#173D66]/14 hover:border-[#173D66]/35 hover:bg-[#F7F6F1]/60 bg-white text-[#2B333D]'
                               }`}
                             >
                               <input
@@ -1841,9 +1832,9 @@ export default function FormViewerClient({
                                 value={opt.value}
                                 checked={isChecked}
                                 onChange={() => handleCheckboxToggle(field.field_key, opt.value)}
-                                className="w-4 h-4 rounded text-[#7B1C3E] focus:ring-[#7B1C3E] accent-[#7B1C3E]"
+                                className="w-4 h-4 rounded accent-[#6E0D22] shrink-0"
                               />
-                              <span className="text-sm">{optLabel}</span>
+                              <span className="text-[14.5px] leading-snug">{optLabel}</span>
                             </label>
                           );
                         })}
@@ -1855,7 +1846,7 @@ export default function FormViewerClient({
                       <select
                         value={answers[field.field_key] || ''}
                         onChange={(e) => handleInputChange(field.field_key, e.target.value)}
-                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#7B1C3E] focus:bg-white transition-all text-slate-800"
+                        className="w-full px-3.5 py-2.5 bg-white border border-[#173D66]/20 hover:border-[#173D66]/40 rounded-lg text-base sm:text-[15px] text-[#182230] focus:outline-none focus:border-[#173D66] focus:ring-2 focus:ring-[#173D66]/10 transition-colors"
                       >
                         <option value="">{t.selectPlaceholder}</option>
                         {(field.options || []).map((opt) => (
@@ -1872,7 +1863,7 @@ export default function FormViewerClient({
                         type="date"
                         value={answers[field.field_key] || ''}
                         onChange={(e) => handleInputChange(field.field_key, e.target.value)}
-                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#7B1C3E] focus:bg-white transition-all"
+                        className="w-full px-3.5 py-2.5 bg-white border border-[#173D66]/20 hover:border-[#173D66]/40 rounded-lg text-base sm:text-[15px] text-[#182230] focus:outline-none focus:border-[#173D66] focus:ring-2 focus:ring-[#173D66]/10 transition-colors"
                       />
                     )}
 
@@ -1882,38 +1873,40 @@ export default function FormViewerClient({
                         type="time"
                         value={answers[field.field_key] || ''}
                         onChange={(e) => handleInputChange(field.field_key, e.target.value)}
-                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#7B1C3E] focus:bg-white transition-all"
+                        className="w-full px-3.5 py-2.5 bg-white border border-[#173D66]/20 hover:border-[#173D66]/40 rounded-lg text-base sm:text-[15px] text-[#182230] focus:outline-none focus:border-[#173D66] focus:ring-2 focus:ring-[#173D66]/10 transition-colors"
                       />
                     )}
 
-                    {/* Rating 1-5 Stars */}
+                    {/* Rating 1-5 Tactile Scale */}
                     {field.field_type === 'rating' && (
-                      <div className="flex items-center gap-2 pt-1">
-                        {[1, 2, 3, 4, 5].map((star) => {
-                          const curRating = answers[field.field_key] || 0;
-                          const isFilled = star <= curRating;
-                          return (
-                            <button
-                              key={star}
-                              type="button"
-                              onClick={() => handleInputChange(field.field_key, star)}
-                              className="p-1 text-slate-300 hover:text-amber-400 focus:outline-none transition-colors"
-                            >
-                              <Star
-                                className={`w-8 h-8 ${
-                                  isFilled
-                                    ? 'text-amber-400 fill-amber-400'
-                                    : 'text-slate-300'
+                      <div className="pt-1">
+                        <div className="grid grid-cols-5 gap-2">
+                          {[1, 2, 3, 4, 5].map((score) => {
+                            const curRating = answers[field.field_key] || 0;
+                            const isSelected = curRating === score;
+                            const isBelow = curRating > score;
+                            return (
+                              <button
+                                key={score}
+                                type="button"
+                                onClick={() => handleInputChange(field.field_key, score)}
+                                className={`h-11 rounded-lg border text-sm font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-[#173D66] border-[#173D66] text-white'
+                                    : isBelow
+                                    ? 'bg-[#173D66]/[0.06] border-[#173D66]/25 text-[#173D66]'
+                                    : 'bg-white border-[#173D66]/16 text-slate-600 hover:border-[#173D66]/40 hover:bg-[#F7F6F1]'
                                 }`}
-                              />
-                            </button>
-                          );
-                        })}
-                        {answers[field.field_key] && (
-                          <span className="text-xs font-bold text-amber-600 ml-2">
-                            {answers[field.field_key]} / 5
-                          </span>
-                        )}
+                              >
+                                <span>{score}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-slate-400 mt-1.5 px-0.5">
+                          <span>1 · {t.ratingLow}</span>
+                          <span>5 · {t.ratingHigh}</span>
+                        </div>
                       </div>
                     )}
 
@@ -1967,26 +1960,26 @@ export default function FormViewerClient({
                   </div>
 
                   {isError && (
-                    <p className="text-xs font-semibold text-rose-500 mt-2 flex items-center gap-1">
+                    <p className="text-xs font-semibold text-rose-600 mt-2.5 flex items-center gap-1">
                       <AlertCircle className="w-3.5 h-3.5" />
                       {t.requiredBadge}
                     </p>
                   )}
-                </motion.div>
+                </div>
               );
             });
           })()}
           </div>
 
           {/* Submit / Section Navigation Button Bar */}
-          <div className="pt-4 pb-12">
+          <div className="pt-3 pb-12">
             <div className="flex items-center gap-3">
               {isBranchedMode && sectionHistory.length > 1 && (
                 <button
                   type="button"
                   onClick={handlePrevSection}
                   disabled={isSubmitting}
-                  className="flex items-center justify-center gap-1.5 py-3.5 px-5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded-2xl font-bold text-sm shadow-xs transition-all active:scale-[0.99] shrink-0"
+                  className="flex items-center justify-center gap-1.5 h-12 px-5 bg-white hover:bg-[#F2F1EA] border border-[#173D66]/20 text-[#173D66] rounded-xl font-semibold text-sm transition-colors shrink-0 cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   <span>{t.prevSection}</span>
@@ -1997,42 +1990,42 @@ export default function FormViewerClient({
                 <button
                   type="button"
                   onClick={handleNextSection}
-                  className={`flex-1 flex items-center justify-center gap-2 py-3.5 px-6 active:scale-[0.99] text-white rounded-2xl font-bold text-base shadow-md hover:shadow-lg transition-all ${
+                  className={`flex-1 flex items-center justify-center gap-2 h-12 px-6 text-white rounded-xl font-semibold text-[15px] transition-colors cursor-pointer ${
                     isQuiz
-                      ? 'bg-[#1B3A6B] hover:bg-[#122849]'
-                      : 'bg-[#7B1C3E] hover:bg-[#631430]'
+                      ? 'bg-[#173D66] hover:bg-[#112E4D]'
+                      : 'bg-[#6E0D22] hover:bg-[#570A1B]'
                   }`}
                 >
                   <span>{t.nextSection}</span>
-                  <ChevronRight className="w-5 h-5" />
+                  <ChevronRight className="w-4 h-4" />
                 </button>
               ) : (
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className={`flex-1 flex items-center justify-center gap-2 py-3.5 px-6 active:scale-[0.99] text-white rounded-2xl font-bold text-base shadow-md hover:shadow-lg transition-all disabled:opacity-50 ${
+                  className={`flex-1 flex items-center justify-center gap-2 h-12 px-6 text-white rounded-xl font-semibold text-[15px] transition-colors disabled:opacity-50 cursor-pointer ${
                     isQuiz
-                      ? 'bg-[#1B3A6B] hover:bg-[#122849]'
-                      : 'bg-[#7B1C3E] hover:bg-[#631430]'
+                      ? 'bg-[#173D66] hover:bg-[#112E4D]'
+                      : 'bg-[#6E0D22] hover:bg-[#570A1B]'
                   }`}
                 >
                   {isSubmitting ? (
                     <>
-                      <Loader2 className="w-5 h-5 animate-spin" />
+                      <Loader2 className="w-4 h-4 animate-spin" />
                       <span>{isQuiz ? 'กำลังส่งและประมวลผลคะแนน...' : t.submitting}</span>
                     </>
                   ) : (
                     <>
-                      {isQuiz ? <Award className="w-5 h-5" /> : null}
+                      {isQuiz ? <Award className="w-4 h-4" /> : null}
                       <span>{isQuiz ? 'ส่งข้อสอบ (Submit Exam)' : t.submitButton}</span>
-                      {!isQuiz && <ChevronRight className="w-5 h-5" />}
+                      {!isQuiz && <ChevronRight className="w-4 h-4" />}
                     </>
                   )}
                 </button>
               )}
             </div>
-            <div className="text-center text-xs text-slate-400 mt-4">
-              {t.schoolName} • ระบบแบบฟอร์มและข้อสอบอิเล็กทรอนิกส์มาตรฐานความปลอดภัย
+            <div className="text-center text-[11.5px] text-slate-400 mt-5">
+              {t.schoolName} · {t.subTitle}
             </div>
           </div>
         </form>

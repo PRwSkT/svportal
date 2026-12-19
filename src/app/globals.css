@@ -60,6 +60,15 @@ body {
   font-family: var(--font-sans);
 }
 
+/* Prevent iOS / iPadOS Safari automatic zoom-in on form inputs (< 16px) */
+@media (max-width: 768px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  textarea,
+  select {
+    font-size: max(16px, 1em) !important;
+  }
+}
+
 /* QR Code Preview Canvas Fit */
 .qr-preview-container canvas,
 .qr-preview-container svg {
