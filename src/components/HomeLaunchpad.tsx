@@ -172,6 +172,7 @@ const DEPARTMENTS: DepartmentGroup[] = [
       { id: 'parent_communications', nameTh: 'สื่อสารผู้ปกครอง', nameEn: 'Parent Comms', href: '/admin/communications', Icon: MessageCircle, keywords: 'สื่อสาร ผู้ปกครอง แชท comms', featured: true },
       { id: 'admin_notifications', nameTh: 'ส่งแจ้งเตือน', nameEn: 'Notifications', href: '/admin/notifications', Icon: Bell, keywords: 'แจ้งเตือน push notification' },
       { id: 'admin_website', nameTh: 'เว็บไซต์โรงเรียน', nameEn: 'Website CMS', href: '/admin/website', Icon: Globe, keywords: 'เว็บไซต์ ข่าวสาร website' },
+      { id: 'admin_google_business', nameTh: 'เวลาเปิด-ปิด Google', nameEn: 'Google Business', href: '/admin/google-business', Icon: Clock, keywords: 'google business maps เวลาเปิดปิด วันหยุด hours' },
       { id: 'admin_forms', nameTh: 'แบบฟอร์ม', nameEn: 'Forms', href: '/admin/forms', Icon: FileText, keywords: 'ฟอร์ม แบบสอบถาม forms' },
       { id: 'post_assistant', nameTh: 'Post Assistant', nameEn: 'Post Studio', href: '/post-assistant', Icon: MessageSquare, keywords: 'โพสต์ facebook ig social' },
       { id: 'audio_remote', nameTh: 'กระจายเสียง', nameEn: 'Audio PA', href: '/audio-remote', Icon: Radio, keywords: 'เสียงตามสาย ออด ประกาศ audio' },

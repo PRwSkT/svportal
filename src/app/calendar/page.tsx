@@ -478,6 +478,17 @@ export default function OperationalCalendarPage() {
               <span>ศูนย์วิชาการ</span>
             </Link>
 
+            {role === 'admin' && (
+              <Link
+                href="/admin/google-business"
+                className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 font-bold text-xs hover:bg-emerald-500/20 transition-all"
+                title="ซิงก์วันหยุดและเวลาเปิด-ปิดขึ้น Google Business Profile"
+              >
+                <MapPin className="w-4 h-4" />
+                <span>ซิงก์ Google Business</span>
+              </Link>
+            )}
+
             <button
               onClick={handleNongFahScan}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#7B1C3E]/10 hover:bg-[#7B1C3E]/20 text-[#7B1C3E] text-xs font-bold transition-all active:scale-95 shadow-sm border border-[#7B1C3E]/20"

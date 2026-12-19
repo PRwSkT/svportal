@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAdminClient } from '@/lib/supabase/admin';
 import { requireAuth } from '@/lib/auth';
 import { triggerWebsiteRebuild } from '@/lib/website-sync';
+import { triggerGoogleBusinessAutoSyncIfEnabled } from '@/lib/google/business-profile';
 import { sendCalendarNotification } from '@/lib/calendar/notifications';
 
 // PUT /api/calendar/[id] - Update calendar event
@@ -73,6 +74,14 @@ export async function PUT(
       );
     }
 
+    // Auto-sync holidays to Google Business Profile if enabled
+    if (updated.is_holiday || updated.category === 'holiday' || is_holiday !== undefined) {
+      triggerGoogleBusinessAutoSyncIfEnabled(
+        `Updated holiday: ${updated.title_th}`,
+        auth.user?.email || auth.appUser?.full_name || null
+      ).catch(e => console.error('Google Business auto-sync error:', e));
+    }
+
     if (notify_update && updated) {
       await sendCalendarNotification({
         title: `[อัปเดตกำหนดการ] ${updated.title_th}`,
@@ -111,7 +120,7 @@ export async function DELETE(
     // Check if was published before deleting to trigger rebuild
     const { data: existing } = await supabase
       .from('calendar_events')
-      .select('title_th, publish_to_web')
+      .select('title_th, publish_to_web, is_holiday, category')
       .eq('id', id)
       .single();
 
@@ -126,6 +135,13 @@ export async function DELETE(
       triggerWebsiteRebuild(`Deleted calendar event: ${existing.title_th}`).catch(e =>
         console.error('Website rebuild trigger error:', e)
       );
+    }
+
+    if (existing?.is_holiday || existing?.category === 'holiday') {
+      triggerGoogleBusinessAutoSyncIfEnabled(
+        `Deleted holiday: ${existing.title_th}`,
+        auth.user?.email || auth.appUser?.full_name || null
+      ).catch(e => console.error('Google Business auto-sync error:', e));
     }
 
     return NextResponse.json({

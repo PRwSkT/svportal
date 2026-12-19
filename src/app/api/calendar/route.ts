@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAdminClient } from '@/lib/supabase/admin';
 import { requireAuth } from '@/lib/auth';
 import { triggerWebsiteRebuild } from '@/lib/website-sync';
+import { triggerGoogleBusinessAutoSyncIfEnabled } from '@/lib/google/business-profile';
 import { 
   sendCalendarNotification, 
   notifyDutyAssigned,
@@ -165,6 +166,14 @@ export async function POST(req: NextRequest) {
       triggerWebsiteRebuild(`New calendar event: ${title_th}`).catch(e =>
         console.error('Website rebuild trigger error:', e)
       );
+    }
+
+    // 1b. Auto-sync holidays to Google Business Profile if enabled
+    if (is_holiday || category === 'holiday') {
+      triggerGoogleBusinessAutoSyncIfEnabled(
+        `New holiday: ${title_th}`,
+        auth.user?.email || auth.appUser?.full_name || null
+      ).catch(e => console.error('Google Business auto-sync error:', e));
     }
 
     // 2. Immediate Notification dispatch if requested
