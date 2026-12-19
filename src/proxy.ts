@@ -76,6 +76,7 @@ export async function proxy(request: NextRequest) {
     request.nextUrl.pathname.startsWith('/api/pipeline') ||
     request.nextUrl.pathname.startsWith('/forms') ||
     request.nextUrl.pathname.startsWith('/api/forms') ||
+    request.nextUrl.pathname.startsWith('/api/school-visit') ||
     request.nextUrl.pathname.startsWith('/api/notifications/subscribe') ||
     request.nextUrl.pathname.startsWith('/auth') ||
     request.nextUrl.pathname.startsWith('/api/auth') ||
