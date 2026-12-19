@@ -15,6 +15,7 @@ import {
   sendSchoolVisitEmails,
   VisitLocale,
 } from '@/lib/school-visit';
+import { notifyStaffNewSchoolVisit } from '@/lib/school-visit/notifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -184,13 +185,23 @@ export async function POST(req: NextRequest) {
       locale,
     });
 
-    // 5. Send confirmation & staff notification emails (non-blocking fail-safe)
-    const emailResult = await sendSchoolVisitEmails({
-      booking,
-      slot,
-      icsContent,
-      notifyEmails: settings.notify_emails,
-    });
+    // 5. Send confirmation/staff emails AND immediate in-app + Web Push notifications to relevant staff
+    const [emailResult] = await Promise.all([
+      sendSchoolVisitEmails({
+        booking,
+        slot,
+        icsContent,
+        notifyEmails: settings.notify_emails,
+      }),
+      notifyStaffNewSchoolVisit({
+        booking,
+        slot,
+        notifyEmails: settings.notify_emails,
+      }).catch((err) => {
+        console.warn('[SchoolVisit] Staff push/in-app notif failed:', err);
+        return null;
+      }),
+    ]);
 
     return corsJson(req, {
       success: true,
