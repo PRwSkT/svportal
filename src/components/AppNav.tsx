@@ -127,6 +127,7 @@ export function AppNav() {
     { id: 'parent_communications', href: '/admin/communications', label: language === 'th' ? 'ศูนย์สื่อสารครู-ผู้ปกครอง (2-Way)' : 'Parent-Teacher Comms', category: dict.nav.pr, icon: MessageCircle, colorClass: 'text-[#7B1C3E] bg-[#7B1C3E]/10 border-[#7B1C3E]/20' },
     { id: 'admin_notifications', href: '/admin/notifications', label: language === 'th' ? 'ระบบแจ้งเตือน AI' : 'AI Notifications', category: dict.nav.pr, icon: Bell, colorClass: 'text-rose-600 bg-rose-50 border-rose-200' },
     { id: 'admin_website', href: '/admin/website', label: dict.nav.adminWebsite, category: dict.nav.pr, icon: Globe, colorClass: 'text-sky-600 bg-sky-50 border-sky-200' },
+    { id: 'school_visits', href: '/admin/school-visits', label: language === 'th' ? 'นัดเยี่ยมชมโรงเรียน (School Visit)' : 'School Visits', category: dict.nav.pr, icon: CalendarDays, colorClass: 'text-[#6E0D22] bg-[#6E0D22]/10 border-[#6E0D22]/20' },
     { id: 'post_assistant', href: '/post-assistant', label: dict.nav.postAssistant, category: dict.nav.pr, icon: Sparkles, colorClass: 'text-indigo-600 bg-indigo-50 border-indigo-200' },
     { id: 'audio_remote', href: '/audio-remote', label: dict.nav.audioRemote, category: dict.nav.pr, icon: Radio, colorClass: 'text-amber-600 bg-amber-50 border-amber-200' },
     { id: 'admin_signage', href: '/admin/signage', label: language === 'th' ? 'จอประชาสัมพันธ์ทีวี (Signage)' : 'Digital Signage TV', category: dict.nav.pr, icon: Tv, colorClass: 'text-blue-700 bg-blue-50 border-blue-200' },
