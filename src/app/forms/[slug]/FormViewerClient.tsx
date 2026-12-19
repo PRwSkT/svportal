@@ -42,84 +42,92 @@ const UI_TEXT: Record<SupportedLang, {
   ofLabel: string;
   ratingLow: string;
   ratingHigh: string;
+  inputPlaceholder: string;
+  textareaPlaceholder: string;
 }> = {
   th: {
     schoolName: 'โรงเรียนสมคิดวิทยา',
-    subTitle: 'อ.เมือง จ.ระยอง (Somkidvittaya School)',
-    requiredBadge: 'จำเป็นต้องกรอก',
-    selectPlaceholder: '-- โปรดเลือก --',
-    uploadButton: 'เลือกไฟล์หรือสลิปเพื่ออัปโหลด',
-    uploading: 'กำลังอัปโหลดไฟล์...',
-    submitButton: 'ส่งแบบฟอร์ม',
+    subTitle: 'อ.เมือง จ.ระยอง',
+    requiredBadge: 'จำเป็น',
+    selectPlaceholder: 'เลือกคำตอบ',
+    uploadButton: 'อัปโหลดไฟล์',
+    uploading: 'กำลังอัปโหลด...',
+    submitButton: 'ส่งแบบประเมิน',
     submitting: 'กำลังส่งข้อมูล...',
-    submitSuccessTitle: 'ส่งแบบฟอร์มเรียบร้อยแล้ว',
-    submitSuccessDesc: 'ระบบได้รับข้อมูลของท่านเรียบร้อยแล้ว ขอบคุณสำหรับความร่วมมือ',
-    submitAnother: 'ส่งคำตอบเพิ่มเติมอีกครั้ง',
-    internalOnlyTitle: 'แบบฟอร์มเฉพาะบุคลากรภายใน',
-    internalOnlyDesc: 'แบบฟอร์มนี้สงวนสิทธิ์สำหรับครูและบุคลากรโรงเรียนสมคิดวิทยาเท่านั้น กรุณาเข้าสู่ระบบด้วยบัญชี @somkidvittaya.ac.th',
-    loginButton: 'เข้าสู่ระบบสำหรับบุคลากร',
-    validationError: 'กรุณากรอกข้อมูลในช่องที่จำเป็นให้ครบถ้วน',
-    submittingAs: 'ส่งในนาม',
-    publicGuestBadge: 'แบบฟอร์มสาธารณะ',
-    switchAccount: 'สลับบัญชี',
+    submitSuccessTitle: 'บันทึกคำตอบเรียบร้อยแล้ว',
+    submitSuccessDesc: 'ขอขอบคุณที่สละเวลาแบ่งปันความคิดเห็น',
+    submitAnother: 'ส่งคำตอบอีกครั้ง',
+    internalOnlyTitle: 'สำหรับบุคลากรภายในเท่านั้น',
+    internalOnlyDesc: 'กรุณาเข้าสู่ระบบด้วยบัญชี @somkidvittaya.ac.th เพื่อเข้าถึงแบบฟอร์มนี้',
+    loginButton: 'เข้าสู่ระบบ',
+    validationError: 'กรุณาตอบคำถามที่จำเป็นให้ครบถ้วน',
+    submittingAs: 'ลงชื่อเข้าใช้ด้วย',
+    publicGuestBadge: '',
+    switchAccount: 'เปลี่ยนบัญชี',
     nextSection: 'ถัดไป',
     prevSection: 'ย้อนกลับ',
     sectionLabel: 'ส่วนที่',
-    ofLabel: 'จาก',
+    ofLabel: '/',
     ratingLow: 'น้อยที่สุด',
     ratingHigh: 'มากที่สุด',
+    inputPlaceholder: 'ระบุคำตอบ...',
+    textareaPlaceholder: 'พิมพ์ความคิดเห็นเพิ่มเติม...',
   },
   en: {
     schoolName: 'Somkidvittaya School',
     subTitle: 'Rayong, Thailand',
     requiredBadge: 'Required',
-    selectPlaceholder: '-- Please Select --',
-    uploadButton: 'Choose file or receipt slip to upload',
-    uploading: 'Uploading file...',
-    submitButton: 'Submit Form',
+    selectPlaceholder: 'Select an option',
+    uploadButton: 'Upload file',
+    uploading: 'Uploading...',
+    submitButton: 'Submit',
     submitting: 'Submitting...',
-    submitSuccessTitle: 'Form Submitted Successfully',
-    submitSuccessDesc: 'Your response has been recorded. Thank you for your cooperation.',
+    submitSuccessTitle: 'Response Recorded',
+    submitSuccessDesc: 'Thank you for taking the time to share your feedback.',
     submitAnother: 'Submit another response',
-    internalOnlyTitle: 'Internal Access Only',
-    internalOnlyDesc: 'This form is restricted to Somkidvittaya School personnel only. Please sign in with your @somkidvittaya.ac.th account.',
-    loginButton: 'Sign in to access',
-    validationError: 'Please fill in all required fields.',
-    submittingAs: 'Submitting as',
-    publicGuestBadge: 'Public Form',
-    switchAccount: 'Switch account',
-    nextSection: 'Next',
+    internalOnlyTitle: 'Staff Access Only',
+    internalOnlyDesc: 'Please sign in with your @somkidvittaya.ac.th account to access this form.',
+    loginButton: 'Sign in',
+    validationError: 'Please complete all required fields.',
+    submittingAs: 'Signed in as',
+    publicGuestBadge: '',
+    switchAccount: 'Switch',
+    nextSection: 'Continue',
     prevSection: 'Back',
-    sectionLabel: 'Section',
-    ofLabel: 'of',
+    sectionLabel: 'Step',
+    ofLabel: '/',
     ratingLow: 'Lowest',
     ratingHigh: 'Highest',
+    inputPlaceholder: 'Your answer...',
+    textareaPlaceholder: 'Share your thoughts...',
   },
   zh: {
-    schoolName: 'Somkidvittaya学校',
-    subTitle: '泰国罗勇府',
-    requiredBadge: '必填项',
-    selectPlaceholder: '-- 请选择 --',
-    uploadButton: '选择文件或汇款凭证上传',
-    uploading: '正在上传文件...',
-    submitButton: '提交表单',
+    schoolName: 'Somkidvittaya School',
+    subTitle: 'Rayong, Thailand',
+    requiredBadge: '必填',
+    selectPlaceholder: '请选择',
+    uploadButton: '上传文件',
+    uploading: '正在上传...',
+    submitButton: '提交',
     submitting: '正在提交...',
-    submitSuccessTitle: '表单提交成功',
-    submitSuccessDesc: '我们已收到您的答复。感谢您的支持与配合！',
-    submitAnother: '再提交一份答复',
-    internalOnlyTitle: '仅限校内人员访问',
-    internalOnlyDesc: '本表单仅限Somkidvittaya学校教职员工填写，请使用 @somkidvittaya.ac.th 账号登录。',
-    loginButton: '教职工登录',
-    validationError: '请完整填写所有必填项目。',
-    submittingAs: '提交身份',
-    publicGuestBadge: '公开表单',
-    switchAccount: '切换账号',
+    submitSuccessTitle: '提交成功',
+    submitSuccessDesc: '感谢您抽出宝贵时间提供反馈。',
+    submitAnother: '再次填写',
+    internalOnlyTitle: '仅限校内人员',
+    internalOnlyDesc: '请使用 @somkidvittaya.ac.th 账号登录以访问此表单。',
+    loginButton: '登录',
+    validationError: '请完成所有必填项目。',
+    submittingAs: '当前账号',
+    publicGuestBadge: '',
+    switchAccount: '切换',
     nextSection: '下一步',
     prevSection: '上一步',
-    sectionLabel: '部分',
+    sectionLabel: '第',
     ofLabel: '/',
     ratingLow: '非常不满意',
     ratingHigh: '非常满意',
+    inputPlaceholder: '请输入...',
+    textareaPlaceholder: '请输入您的意见或建议...',
   },
 };
 
@@ -1242,64 +1250,44 @@ export default function FormViewerClient({
   const formDesc = getLocalized(initialForm.description);
 
   return (
-    <div className="min-h-screen bg-[#F7F6F1] pb-20 font-sans text-[#1E242B]">
-      {/* Refined International School Crest Bar */}
-      <header className="bg-white/95 backdrop-blur-sm border-b border-[#173D66]/10 sticky top-0 z-30">
-        <div className="max-w-2xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          {/* Logo & School Branding */}
-          <div className="flex items-center gap-3 min-w-0">
+    <div className="min-h-screen bg-[#F4F3EE] pb-16 font-sans text-[#1A202C]">
+      {/* Minimal International Masthead Bar */}
+      <header className="bg-[#F4F3EE]/90 backdrop-blur-md border-b border-[#173D66]/8 sticky top-0 z-30">
+        <div className="max-w-[680px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
             <Image
               src="/logo2.png"
-              alt="โรงเรียนสมคิดวิทยา"
-              width={140}
-              height={70}
-              className="h-9 w-auto object-contain shrink-0"
+              alt="Somkidvittaya School"
+              width={120}
+              height={60}
+              className="h-8 w-auto object-contain shrink-0"
             />
-            <div className="border-l border-[#173D66]/15 pl-3 hidden sm:block min-w-0">
-              <div className="text-[13px] font-bold text-[#173D66] leading-tight truncate">
-                {t.schoolName}
-              </div>
-              <div className="text-[11px] text-slate-500 truncate">{t.subTitle}</div>
-            </div>
+            <span className="text-[13px] font-semibold text-[#173D66] truncate hidden sm:inline">
+              {t.schoolName}
+            </span>
           </div>
 
-          {/* Trilingual Switcher (Survey Forms) OR Locked Subject Indicator (Quiz/Exam) */}
           {!isQuiz ? (
-            <div className="flex items-center bg-[#F2F1EA] rounded-lg p-0.5 border border-[#173D66]/10 shrink-0">
-              <button
-                type="button"
-                onClick={() => setLang('th')}
-                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
-                  lang === 'th' ? 'bg-white text-[#173D66] shadow-2xs' : 'text-slate-500 hover:text-[#173D66]'
-                }`}
-              >
-                ไทย
-              </button>
-              <button
-                type="button"
-                onClick={() => setLang('en')}
-                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
-                  lang === 'en' ? 'bg-white text-[#173D66] shadow-2xs' : 'text-slate-500 hover:text-[#173D66]'
-                }`}
-              >
-                EN
-              </button>
-              <button
-                type="button"
-                onClick={() => setLang('zh')}
-                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
-                  lang === 'zh' ? 'bg-white text-[#173D66] shadow-2xs' : 'text-slate-500 hover:text-[#173D66]'
-                }`}
-              >
-                中文
-              </button>
+            <div className="flex items-center gap-0.5 text-xs">
+              {(['th', 'en', 'zh'] as const).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setLang(code)}
+                  className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                    lang === code
+                      ? 'bg-[#173D66] text-white'
+                      : 'text-slate-500 hover:text-[#173D66]'
+                  }`}
+                >
+                  {code === 'th' ? 'ไทย' : code === 'en' ? 'EN' : '中文'}
+                </button>
+              ))}
             </div>
           ) : (
-            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-[#F2F1EA] rounded-lg border border-[#173D66]/12 text-xs font-semibold text-[#173D66]">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#173D66]">
               <Award className="w-3.5 h-3.5 text-[#6E0D22]" />
-              <span>
-                {lang === 'en' ? 'English Exam' : lang === 'zh' ? '中文试卷' : 'แบบทดสอบออนไลน์'}
-              </span>
+              <span>{lang === 'en' ? 'Exam' : lang === 'zh' ? '考试' : 'ข้อสอบ'}</span>
             </div>
           )}
         </div>
@@ -1456,75 +1444,88 @@ export default function FormViewerClient({
         )}
       </AnimatePresence>
 
-      {/* Main Form Container */}
-      <main className={`max-w-2xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 ${antiCheat?.block_clipboard ? 'select-none' : ''}`}>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Form Header Banner (Default school banner or custom uploaded banner) */}
-          {initialForm.banner_url !== 'none' && (
-            <div className="w-full rounded-xl overflow-hidden border border-[#173D66]/10 bg-white">
-              <img
-                src={initialForm.banner_url || '/images/default-form-banner.png'}
-                alt={formTitle}
-                className="w-full max-h-64 object-cover object-center"
-              />
-            </div>
-          )}
-
-          {/* Form Header Card */}
-          <div className="bg-white rounded-xl border-t-[3px] border-t-[#6E0D22] border border-[#173D66]/12 p-6 sm:p-8 shadow-[0_1px_2px_rgba(23,61,102,0.04)]">
-            <h1 className="text-xl sm:text-[26px] font-bold text-[#173D66] leading-snug tracking-[-0.015em]">
-              {formTitle}
-            </h1>
-
-            {formDesc && (
-              <p className="text-[14.5px] text-slate-600 mt-3.5 whitespace-pre-wrap leading-relaxed">
-                {formDesc}
-              </p>
-            )}
-
-            <div className="mt-6 pt-4 border-t border-[#173D66]/10 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-              <span className="text-[#6E0D22] font-medium">* {t.requiredBadge}</span>
-              {currentUser ? (
-                <div className="flex items-center gap-2 max-w-[280px] sm:max-w-xs">
-                  <span className="truncate">
-                    {t.submittingAs}: <strong className="font-semibold text-[#173D66]">{currentUser.email}</strong>
-                  </span>
-                  <Link
-                    href={`/login?redirect=/forms/${initialForm.slug}`}
-                    className="text-xs text-[#6E0D22] hover:underline whitespace-nowrap font-medium"
-                    title={t.switchAccount}
-                  >
-                    ({t.switchAccount})
-                  </Link>
-                </div>
-              ) : (
-                <span className="text-xs text-slate-500">
-                  {t.publicGuestBadge}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Section Step Progress Bar (Branched Mode Only) */}
-          {isBranchedMode && formSections.length > 1 && (
-            <div className="px-1 pt-1 flex items-center justify-between gap-4">
-              <span className="text-xs font-semibold text-[#173D66] shrink-0">
-                {t.sectionLabel} {currentSectionIdx + 1} {t.ofLabel} {formSections.length}
-              </span>
-              <div className="flex-1 h-1 bg-[#E6E6D7] rounded-full overflow-hidden">
+      {/* Main Unified Editorial Sheet */}
+      <main className={`max-w-[680px] mx-auto sm:px-6 pt-0 sm:pt-7 ${antiCheat?.block_clipboard ? 'select-none' : ''}`}>
+        <form onSubmit={handleSubmit}>
+          <div className="bg-white sm:rounded-2xl sm:border sm:border-[#173D66]/10 sm:shadow-[0_1px_3px_rgba(23,61,102,0.04)] overflow-hidden">
+            {/* Step Progress Track (Top Hairline when Branched) */}
+            {isBranchedMode && formSections.length > 1 ? (
+              <div className="h-[3px] w-full bg-[#ECEAE2]">
                 <div
-                  className="h-full bg-[#6E0D22] rounded-full transition-all duration-300"
+                  className="h-full bg-[#6E0D22] transition-all duration-300"
                   style={{ width: `${Math.min(100, Math.round(((currentSectionIdx + 1) / formSections.length) * 100))}%` }}
                 />
               </div>
-            </div>
-          )}
+            ) : (
+              <div className="h-[3px] w-full bg-[#6E0D22]" />
+            )}
 
-          {/* Render Form Elements in Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Cover Banner (Only on Step 1 / Single-page forms, and only when custom banner uploaded) */}
+            {(!isBranchedMode || currentSectionIdx === 0) &&
+              initialForm.banner_url &&
+              initialForm.banner_url !== 'none' && (
+                <div className="w-full border-b border-[#173D66]/8">
+                  <img
+                    src={initialForm.banner_url}
+                    alt={formTitle}
+                    className="w-full max-h-56 object-cover object-center"
+                  />
+                </div>
+              )}
+
+            {/* Full Masthead on Step 1; Compact Running Title on Subsequent Steps */}
+            {!isBranchedMode || currentSectionIdx === 0 ? (
+              <div className="px-5 sm:px-9 pt-7 sm:pt-9 pb-6 border-b border-[#173D66]/8">
+                <h1 className="text-[21px] sm:text-[25px] font-bold text-[#173D66] leading-snug tracking-[-0.015em]">
+                  {formTitle}
+                </h1>
+
+                {formDesc && (
+                  <p className="text-[14px] text-slate-600 mt-3 whitespace-pre-wrap leading-relaxed">
+                    {formDesc}
+                  </p>
+                )}
+
+                {(currentUser || isBranchedMode) && (
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                    {isBranchedMode && formSections.length > 1 ? (
+                      <span className="font-medium text-[#173D66]/70">
+                        {t.sectionLabel} {currentSectionIdx + 1} {t.ofLabel} {formSections.length}
+                      </span>
+                    ) : (
+                      <span />
+                    )}
+                    {currentUser && (
+                      <div className="flex items-center gap-2 max-w-[260px]">
+                        <span className="truncate">{currentUser.email}</span>
+                        <Link
+                          href={`/login?redirect=/forms/${initialForm.slug}`}
+                          className="text-[#6E0D22] hover:underline whitespace-nowrap font-medium"
+                        >
+                          {t.switchAccount}
+                        </Link>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="px-5 sm:px-9 py-3.5 bg-[#FAF9F6] border-b border-[#173D66]/8 flex items-center justify-between gap-4 text-xs">
+                <span className="font-medium text-slate-500 truncate">{formTitle}</span>
+                <span className="font-semibold text-[#173D66] shrink-0">
+                  {t.sectionLabel} {currentSectionIdx + 1} {t.ofLabel} {formSections.length}
+                </span>
+              </div>
+            )}
+
+            {/* Unified Form Flow (Hairline-separated, zero stacked Google-Form boxes) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2">
             {(() => {
               let quizQuestionCounter = 0;
-              return visibleFields.map((field) => {
+              return visibleFields.map((field, fieldIdx) => {
+                const prevField = fieldIdx > 0 ? visibleFields[fieldIdx - 1] : null;
+                const isFirstRatingInGroup =
+                  field.field_type === 'rating' && prevField?.field_type !== 'rating';
                 const rawLabel = getLocalized(field.label);
                 const isNonInput = ['section_header', 'image', 'info_text'].includes(field.field_type);
                 const isStudentField = isStudentLookupField(rawLabel);
@@ -1566,15 +1567,15 @@ export default function FormViewerClient({
                 return (
                   <div
                     key={field.id}
-                    className="col-span-full bg-white rounded-xl border border-[#173D66]/12 border-l-[3px] border-l-[#173D66] px-6 py-5 shadow-[0_1px_2px_rgba(23,61,102,0.03)]"
+                    className="col-span-full px-5 sm:px-9 pt-7 pb-4 bg-[#FAF9F6] border-b border-[#173D66]/8"
                   >
-                    <h2 className="text-base sm:text-lg font-bold text-[#173D66] leading-snug">{fieldLabel}</h2>
-                    {fieldHelp && <p className="text-[13.5px] text-slate-600 mt-1.5 leading-relaxed">{fieldHelp}</p>}
+                    <h2 className="text-[17px] sm:text-[18px] font-bold text-[#173D66] leading-snug">{fieldLabel}</h2>
+                    {fieldHelp && <p className="text-[13.5px] text-slate-500 mt-1 leading-relaxed">{fieldHelp}</p>}
                   </div>
                 );
               }
 
-              // 2. Informational Detail / Note Field (No Input)
+              // 2. Informational Detail / Dimension Sub-header (No Input)
               if (field.field_type === 'info_text') {
                 const isDummyTitle = fieldLabel === 'ข้อความชี้แจง / เงื่อนไขและรายละเอียด' || fieldLabel === 'Information & Guidelines' || fieldLabel === '须知与说明';
                 if (isDummyTitle && !fieldHelp) return null;
@@ -1582,13 +1583,15 @@ export default function FormViewerClient({
                 return (
                   <div
                     key={field.id}
-                    className={`${colSpanClass} bg-[#F2F1EA] border-l-2 border-l-[#173D66] rounded-r-lg px-5 py-3.5`}
+                    className={`${colSpanClass} px-5 sm:px-9 pt-7 pb-2.5 bg-white`}
                   >
                     {fieldLabel && !isDummyTitle && (
-                      <h3 className="text-sm font-bold text-[#173D66] leading-snug">{fieldLabel}</h3>
+                      <h3 className="text-[13px] font-bold text-[#6E0D22] leading-snug pb-2 border-b border-[#173D66]/10">
+                        {fieldLabel}
+                      </h3>
                     )}
                     {fieldHelp && (
-                      <p className="text-[13px] text-slate-600 mt-1 whitespace-pre-wrap leading-relaxed">
+                      <p className="text-[13px] text-slate-500 mt-2 whitespace-pre-wrap leading-relaxed">
                         {fieldHelp}
                       </p>
                     )}
@@ -1608,12 +1611,12 @@ export default function FormViewerClient({
                 return (
                   <div
                     key={field.id}
-                    className={`${colSpanClass} bg-white rounded-xl border border-[#173D66]/12 p-5 sm:p-6`}
+                    className={`${colSpanClass} px-5 sm:px-9 py-5 border-b border-[#173D66]/[0.06]`}
                   >
                     {fieldLabel && !isDummyImageTitle && (
-                      <h3 className="text-sm font-bold text-[#173D66] mb-3">{fieldLabel}</h3>
+                      <h3 className="text-sm font-semibold text-[#173D66] mb-3">{fieldLabel}</h3>
                     )}
-                    <div className="rounded-lg overflow-hidden border border-[#173D66]/10 bg-[#F7F6F1] p-2 flex items-center justify-center">
+                    <div className="rounded-lg overflow-hidden border border-[#173D66]/10 bg-[#FAF9F6] p-2 flex items-center justify-center">
                       <img
                         src={field.image_url}
                         alt={fieldLabel || 'รูปภาพประกอบ'}
@@ -1621,25 +1624,82 @@ export default function FormViewerClient({
                       />
                     </div>
                     {fieldHelp && (
-                      <p className="text-xs text-slate-600 mt-2.5 whitespace-pre-wrap leading-relaxed">{fieldHelp}</p>
+                      <p className="text-xs text-slate-500 mt-2 whitespace-pre-wrap leading-relaxed">{fieldHelp}</p>
                     )}
                   </div>
                 );
               }
 
-              // 4. Interactive Input Questions
+              // 4. Compact Likert Rating Row (Grouped seamlessly without repetitive labels)
+              if (field.field_type === 'rating') {
+                return (
+                  <div
+                    key={field.id}
+                    id={`field-${field.field_key}`}
+                    className={`col-span-full px-5 sm:px-9 transition-colors ${
+                      isError ? 'bg-rose-50/40' : ''
+                    }`}
+                  >
+                    {isFirstRatingInGroup && (
+                      <div className="flex items-center justify-between pt-3 pb-2 text-[11px] text-slate-400">
+                        <span>1 = {t.ratingLow}</span>
+                        <span>5 = {t.ratingHigh}</span>
+                      </div>
+                    )}
+                    <div className="py-3.5 border-b border-[#173D66]/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1 pr-2">
+                        <label className="block text-[14.5px] font-medium text-[#1F2937] leading-snug">
+                          {fieldLabel}
+                          {field.is_required && (
+                            <span className="text-[#6E0D22] ml-1">*</span>
+                          )}
+                        </label>
+                        {fieldHelp && (
+                          <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">{fieldHelp}</p>
+                        )}
+                        {isError && (
+                          <p className="text-xs font-medium text-rose-600 mt-1 flex items-center gap-1">
+                            <AlertCircle className="w-3.5 h-3.5" />
+                            {t.requiredBadge}
+                          </p>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-5 gap-1.5 sm:flex sm:items-center sm:gap-1.5 shrink-0">
+                        {[1, 2, 3, 4, 5].map((score) => {
+                          const curRating = answers[field.field_key] || 0;
+                          const isSelected = curRating === score;
+                          return (
+                            <button
+                              key={score}
+                              type="button"
+                              onClick={() => handleInputChange(field.field_key, score)}
+                              className={`h-10 sm:w-9 sm:h-9 rounded-lg border text-sm font-semibold flex items-center justify-center transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'bg-[#173D66] border-[#173D66] text-white'
+                                  : 'bg-white border-[#173D66]/15 text-slate-600 hover:border-[#173D66]/45 hover:bg-[#FAF9F6]'
+                              }`}
+                            >
+                              {score}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
+              // 5. Standard Interactive Input Questions (Flowing seamlessly on the sheet)
               return (
                 <div
                   key={field.id}
                   id={`field-${field.field_key}`}
-                  className={`${colSpanClass} bg-white rounded-xl border p-5 sm:p-6 shadow-[0_1px_2px_rgba(23,61,102,0.03)] transition-colors ${
-                    isError
-                      ? 'border-rose-400 ring-2 ring-rose-100 bg-rose-50/15'
-                      : 'border-[#173D66]/12'
+                  className={`${colSpanClass} px-5 sm:px-9 py-5 border-b border-[#173D66]/[0.07] transition-colors ${
+                    isError ? 'bg-rose-50/40' : ''
                   }`}
                 >
                   {/* Field Label & Required asterisk & Points badge */}
-                  <div className="flex items-start justify-between gap-3 mb-3.5">
+                  <div className="flex items-start justify-between gap-3 mb-3">
                     <div>
                       <label className="block text-[15px] font-semibold text-[#182230] leading-snug">
                         {fieldLabel}
@@ -1652,9 +1712,8 @@ export default function FormViewerClient({
                       )}
                     </div>
                     {isQuiz && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-[#F2F1EA] text-[#173D66] border border-[#173D66]/12 shrink-0">
-                        <Award className="w-3.5 h-3.5 text-[#6E0D22]" />
-                        <span>{field.quiz_config?.points ?? 1} คะแนน</span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-[#F2F1EA] text-[#173D66] shrink-0">
+                        {field.quiz_config?.points ?? 1} คะแนน
                       </span>
                     )}
                   </div>
@@ -1704,8 +1763,8 @@ export default function FormViewerClient({
                           }}
                           placeholder={
                             isStudentLookupField(fieldLabel)
-                              ? `${fieldLabel} (พิมพ์อย่างน้อย 3 ตัวอักษรเพื่อค้นหา)`
-                              : fieldLabel
+                              ? 'พิมพ์ชื่อหรือรหัสนักเรียน (อย่างน้อย 3 ตัวอักษร)'
+                              : t.inputPlaceholder
                           }
                           className="w-full px-3.5 py-2.5 bg-white border border-[#173D66]/20 hover:border-[#173D66]/40 rounded-lg text-base sm:text-[15px] text-[#182230] placeholder:text-slate-400 focus:outline-none focus:border-[#173D66] focus:ring-2 focus:ring-[#173D66]/10 transition-colors"
                         />
@@ -1765,7 +1824,7 @@ export default function FormViewerClient({
                         rows={3}
                         value={answers[field.field_key] || ''}
                         onChange={(e) => handleInputChange(field.field_key, e.target.value)}
-                        placeholder={fieldLabel}
+                        placeholder={t.textareaPlaceholder}
                         className="w-full px-3.5 py-2.5 bg-white border border-[#173D66]/20 hover:border-[#173D66]/40 rounded-lg text-base sm:text-[15px] text-[#182230] placeholder:text-slate-400 focus:outline-none focus:border-[#173D66] focus:ring-2 focus:ring-[#173D66]/10 transition-colors resize-y"
                       />
                     )}
@@ -1877,39 +1936,6 @@ export default function FormViewerClient({
                       />
                     )}
 
-                    {/* Rating 1-5 Tactile Scale */}
-                    {field.field_type === 'rating' && (
-                      <div className="pt-1">
-                        <div className="grid grid-cols-5 gap-2">
-                          {[1, 2, 3, 4, 5].map((score) => {
-                            const curRating = answers[field.field_key] || 0;
-                            const isSelected = curRating === score;
-                            const isBelow = curRating > score;
-                            return (
-                              <button
-                                key={score}
-                                type="button"
-                                onClick={() => handleInputChange(field.field_key, score)}
-                                className={`h-11 rounded-lg border text-sm font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
-                                  isSelected
-                                    ? 'bg-[#173D66] border-[#173D66] text-white'
-                                    : isBelow
-                                    ? 'bg-[#173D66]/[0.06] border-[#173D66]/25 text-[#173D66]'
-                                    : 'bg-white border-[#173D66]/16 text-slate-600 hover:border-[#173D66]/40 hover:bg-[#F7F6F1]'
-                                }`}
-                              >
-                                <span>{score}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                        <div className="flex items-center justify-between text-[11px] text-slate-400 mt-1.5 px-0.5">
-                          <span>1 · {t.ratingLow}</span>
-                          <span>5 · {t.ratingHigh}</span>
-                        </div>
-                      </div>
-                    )}
-
                     {/* File Upload / Slip */}
                     {field.field_type === 'file_upload' && (
                       <div className="space-y-3">
@@ -1971,26 +1997,27 @@ export default function FormViewerClient({
           })()}
           </div>
 
-          {/* Submit / Section Navigation Button Bar */}
-          <div className="pt-3 pb-12">
-            <div className="flex items-center gap-3">
-              {isBranchedMode && sectionHistory.length > 1 && (
+            {/* Sheet Navigation Footer */}
+            <div className="px-5 sm:px-9 py-5 bg-[#FAF9F6] flex items-center justify-between gap-3">
+              {isBranchedMode && sectionHistory.length > 1 ? (
                 <button
                   type="button"
                   onClick={handlePrevSection}
                   disabled={isSubmitting}
-                  className="flex items-center justify-center gap-1.5 h-12 px-5 bg-white hover:bg-[#F2F1EA] border border-[#173D66]/20 text-[#173D66] rounded-xl font-semibold text-sm transition-colors shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 h-11 px-4 bg-white hover:bg-[#F2F1EA] border border-[#173D66]/18 text-[#173D66] rounded-lg font-medium text-sm transition-colors shrink-0 cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   <span>{t.prevSection}</span>
                 </button>
+              ) : (
+                <span className="text-xs text-slate-400">* {t.requiredBadge}</span>
               )}
 
               {isBranchedMode && nextResolution.type === 'section' ? (
                 <button
                   type="button"
                   onClick={handleNextSection}
-                  className={`flex-1 flex items-center justify-center gap-2 h-12 px-6 text-white rounded-xl font-semibold text-[15px] transition-colors cursor-pointer ${
+                  className={`inline-flex items-center justify-center gap-1.5 h-11 px-7 text-white rounded-lg font-semibold text-sm transition-colors cursor-pointer ${
                     isQuiz
                       ? 'bg-[#173D66] hover:bg-[#112E4D]'
                       : 'bg-[#6E0D22] hover:bg-[#570A1B]'
@@ -2003,7 +2030,7 @@ export default function FormViewerClient({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className={`flex-1 flex items-center justify-center gap-2 h-12 px-6 text-white rounded-xl font-semibold text-[15px] transition-colors disabled:opacity-50 cursor-pointer ${
+                  className={`inline-flex items-center justify-center gap-2 h-11 px-7 text-white rounded-lg font-semibold text-sm transition-colors disabled:opacity-50 cursor-pointer ${
                     isQuiz
                       ? 'bg-[#173D66] hover:bg-[#112E4D]'
                       : 'bg-[#6E0D22] hover:bg-[#570A1B]'
@@ -2012,21 +2039,22 @@ export default function FormViewerClient({
                   {isSubmitting ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>{isQuiz ? 'กำลังส่งและประมวลผลคะแนน...' : t.submitting}</span>
+                      <span>{isQuiz ? 'กำลังส่ง...' : t.submitting}</span>
                     </>
                   ) : (
                     <>
                       {isQuiz ? <Award className="w-4 h-4" /> : null}
-                      <span>{isQuiz ? 'ส่งข้อสอบ (Submit Exam)' : t.submitButton}</span>
+                      <span>{isQuiz ? 'ส่งข้อสอบ' : t.submitButton}</span>
                       {!isQuiz && <ChevronRight className="w-4 h-4" />}
                     </>
                   )}
                 </button>
               )}
             </div>
-            <div className="text-center text-[11.5px] text-slate-400 mt-5">
-              {t.schoolName} · {t.subTitle}
-            </div>
+          </div>
+
+          <div className="text-center text-[11px] text-slate-400 mt-5 px-4">
+            {t.schoolName}
           </div>
         </form>
       </main>
