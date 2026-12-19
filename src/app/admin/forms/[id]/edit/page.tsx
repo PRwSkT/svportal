@@ -25,8 +25,9 @@ import {
   Calendar, Clock, Upload, Star, Heading, Loader2, ExternalLink,
   ShieldCheck, AlertCircle, RefreshCw, X, LayoutTemplate,
   Image as ImageIcon, Info, Smartphone, Monitor, User, Users, UserCheck, Search, QrCode, Bot, BarChart2,
-  Award, ShieldAlert, Shuffle, Languages
+  Award, ShieldAlert, Shuffle, Languages, GitBranch
 } from 'lucide-react';
+import { splitFieldsIntoSections } from '@/lib/forms/section-branching';
 import { FormQRCodeModal } from '@/components/forms/FormQRCodeModal';
 import { NongFahStudioModal } from '@/components/forms/NongFahStudioModal';
 import { NongFahChatWidget } from '@/components/forms/NongFahChatWidget';
@@ -396,6 +397,50 @@ export default function FormEditorPage({ params }: { params: Promise<{ id: strin
       const copy = [...prev];
       const curOpts = (copy[fieldIndex].options || []).filter((_, i) => i !== optIndex);
       copy[fieldIndex].options = curOpts;
+      return copy;
+    });
+    notifyChange();
+  };
+
+  const updateOptionNextSection = (fieldIndex: number, optIndex: number, nextSection: string) => {
+    setFields(prev => {
+      const copy = [...prev];
+      const curOpts = [...(copy[fieldIndex].options || [])];
+      curOpts[optIndex] = {
+        ...curOpts[optIndex],
+        next_section: nextSection === 'next' ? undefined : nextSection,
+      };
+      copy[fieldIndex] = { ...copy[fieldIndex], options: curOpts };
+      return copy;
+    });
+    notifyChange();
+  };
+
+  const toggleFieldBranching = (fieldIndex: number) => {
+    setFields(prev => {
+      const copy = [...prev];
+      const f = copy[fieldIndex];
+      const isEnabled = Boolean(
+        f.validation?.enable_branching ||
+          (f.options || []).some(o => o.next_section && o.next_section !== 'next')
+      );
+      if (isEnabled) {
+        const nextVal = { ...(f.validation || {}) };
+        delete nextVal.enable_branching;
+        copy[fieldIndex] = {
+          ...f,
+          validation: Object.keys(nextVal).length > 0 ? nextVal : null,
+          options: (f.options || []).map(o => {
+            const { next_section, ...rest } = o;
+            return rest;
+          }),
+        };
+      } else {
+        copy[fieldIndex] = {
+          ...f,
+          validation: { ...(f.validation || {}), enable_branching: true },
+        };
+      }
       return copy;
     });
     notifyChange();
@@ -2153,14 +2198,27 @@ export default function FormEditorPage({ params }: { params: Promise<{ id: strin
               ) : (
                 <>
                   {/* Fields list */}
-                  {fields.map((field, index) => {
+                  {(() => {
+                    const formSections = splitFieldsIntoSections(fields);
+                    const namedSections = formSections.filter((s) => s.header !== null);
+
+                    return fields.map((field, index) => {
                   const tmpl = FIELD_TEMPLATES.find(t => t.type === field.field_type) || FIELD_TEMPLATES[0];
                   const Icon = tmpl.icon;
                   const hasOptions = ['radio', 'checkbox', 'select'].includes(field.field_type);
+                  const supportsBranching = field.field_type === 'radio' || field.field_type === 'select';
+                  const isBranchingEnabled = Boolean(
+                    supportsBranching &&
+                      (field.validation?.enable_branching ||
+                        (field.options || []).some((o) => o.next_section && o.next_section !== 'next'))
+                  );
                   const isHeader = field.field_type === 'section_header';
                   const isImage = field.field_type === 'image';
                   const isInfoText = field.field_type === 'info_text';
                   const isNonInput = isHeader || isImage || isInfoText;
+                  const currentHeaderSection = isHeader
+                    ? formSections.find((s) => s.key === field.field_key)
+                    : null;
 
                   return (
                     <motion.div
@@ -2188,7 +2246,9 @@ export default function FormEditorPage({ params }: { params: Promise<{ id: strin
                             isNonInput ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-700'
                           }`}>
                             <Icon className="w-3.5 h-3.5" />
-                            {tmpl.title}
+                            {isHeader && currentHeaderSection
+                              ? `ส่วนที่ ${currentHeaderSection.index + 1} (Section Header)`
+                              : tmpl.title}
                           </span>
                         </div>
 
@@ -2459,7 +2519,24 @@ export default function FormEditorPage({ params }: { params: Promise<{ id: strin
                               <label className="text-xs font-semibold text-slate-700">
                                 {isQuiz ? 'ตัวเลือกคำตอบ (ช้อยส์)' : `ตัวเลือกคำตอบ (${activeLang.toUpperCase()})`}
                               </label>
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {/* Branching toggle for Radio / Select */}
+                                {supportsBranching && (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleFieldBranching(index)}
+                                    className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-lg border transition-colors cursor-pointer ${
+                                      isBranchingEnabled
+                                        ? 'text-indigo-700 bg-indigo-50 border-indigo-200 hover:bg-indigo-100'
+                                        : 'text-slate-600 bg-slate-100 border-transparent hover:bg-slate-200'
+                                    }`}
+                                    title="กำหนดให้ข้ามไปส่วนที่ต้องการตามคำตอบที่ผู้กรอกเลือก"
+                                  >
+                                    <GitBranch className="w-3 h-3" />
+                                    <span>ไปส่วนตามคำตอบ</span>
+                                  </button>
+                                )}
+
                                 {/* Shuffle order button */}
                                 <button
                                   type="button"
@@ -2488,17 +2565,50 @@ export default function FormEditorPage({ params }: { params: Promise<{ id: strin
                                 </button>
                               </div>
                             </div>
+                            {isBranchingEnabled && namedSections.length === 0 && (
+                              <div className="mb-2 px-3 py-2 rounded-xl bg-indigo-50/70 border border-indigo-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-indigo-800">
+                                <span>ยังไม่มีหัวข้อแบ่งส่วน (Section) — เพิ่มหัวข้อแบ่งส่วนเพื่อเลือกข้ามไปส่วนต่างๆ ได้</span>
+                                <button
+                                  type="button"
+                                  onClick={() => addField(FIELD_TEMPLATES[0])}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-600 text-white font-semibold hover:bg-indigo-700"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                  เพิ่มส่วนใหม่
+                                </button>
+                              </div>
+                            )}
                             <div className="space-y-2">
                               {(field.options || []).map((opt, optIdx) => (
-                                <div key={opt.value || optIdx} className="flex items-center gap-2">
+                                <div key={opt.value || optIdx} className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                                   <span className="text-slate-400 text-xs font-mono">•</span>
                                   <input
                                     type="text"
                                     value={opt.label?.[activeLang] || ''}
                                     onChange={(e) => updateOptionLabel(index, optIdx, e.target.value)}
                                     placeholder={isQuiz ? `ตัวเลือกที่ ${optIdx + 1}` : `ตัวเลือกที่ ${optIdx + 1} (${activeLang.toUpperCase()})`}
-                                    className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#7B1C3E] focus:bg-white"
+                                    className="flex-1 min-w-[140px] px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#7B1C3E] focus:bg-white"
                                   />
+                                  {isBranchingEnabled && (
+                                    <select
+                                      value={opt.next_section || 'next'}
+                                      onChange={(e) => updateOptionNextSection(index, optIdx, e.target.value)}
+                                      className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 max-w-[200px] ${
+                                        opt.next_section && opt.next_section !== 'next'
+                                          ? 'bg-indigo-50 border-indigo-300 text-indigo-800'
+                                          : 'bg-white border-slate-200 text-slate-600'
+                                      }`}
+                                      title="เลือกส่วนที่จะข้ามไปเมื่อผู้ตอบเลือกข้อนี้"
+                                    >
+                                      <option value="next">ไปส่วนถัดไป</option>
+                                      {namedSections.map((sec) => (
+                                        <option key={sec.key} value={sec.key}>
+                                          ไปส่วนที่ {sec.index + 1}: {(sec.header?.label?.[activeLang] || sec.header?.label?.th || '').slice(0, 28)}
+                                        </option>
+                                      ))}
+                                      <option value="submit">ส่งแบบฟอร์มทันที</option>
+                                    </select>
+                                  )}
                                   <button
                                     onClick={() => removeOption(index, optIdx)}
                                     className="p-1 text-slate-400 hover:text-rose-600 rounded"
@@ -2532,9 +2642,43 @@ export default function FormEditorPage({ params }: { params: Promise<{ id: strin
                               />
                               <span className="font-semibold text-slate-700">จำเป็นต้องตอบ (Required)</span>
                             </label>
+                          ) : isHeader ? (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="inline-flex items-center gap-1 text-xs text-indigo-700 font-semibold">
+                                <GitBranch className="w-3.5 h-3.5" />
+                                <span>เมื่อจบส่วนนี้:</span>
+                              </span>
+                              <select
+                                value={field.validation?.after_section || 'next'}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  const nextValidation = { ...(field.validation || {}) };
+                                  if (val === 'next') delete nextValidation.after_section;
+                                  else nextValidation.after_section = val;
+                                  updateField(index, {
+                                    validation: Object.keys(nextValidation).length > 0 ? nextValidation : null,
+                                  });
+                                }}
+                                className={`px-2.5 py-1 rounded-lg border text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                                  field.validation?.after_section && field.validation.after_section !== 'next'
+                                    ? 'bg-indigo-50 border-indigo-300 text-indigo-800'
+                                    : 'bg-white border-slate-200 text-slate-700'
+                                }`}
+                              >
+                                <option value="next">ไปส่วนถัดไป</option>
+                                {namedSections
+                                  .filter((sec) => sec.key !== field.field_key)
+                                  .map((sec) => (
+                                    <option key={sec.key} value={sec.key}>
+                                      ไปส่วนที่ {sec.index + 1}: {(sec.header?.label?.[activeLang] || sec.header?.label?.th || '').slice(0, 28)}
+                                    </option>
+                                  ))}
+                                <option value="submit">ส่งแบบฟอร์ม</option>
+                              </select>
+                            </div>
                           ) : (
                             <span className="text-xs text-indigo-700 font-medium">
-                              {isHeader ? 'หัวข้อแบ่งส่วน' : isInfoText ? 'กล่องข้อมูลชี้แจง' : 'รูปภาพประกอบ'} (ไม่บังคับตอบ)
+                              {isInfoText ? 'กล่องข้อมูลชี้แจง' : 'รูปภาพประกอบ'} (ไม่บังคับตอบ)
                             </span>
                           )}
 
@@ -2755,7 +2899,8 @@ export default function FormEditorPage({ params }: { params: Promise<{ id: strin
                       </div>
                     </motion.div>
                   );
-                })}
+                });
+                  })()}
 
                 {/* Mobile Add Element Button */}
                 <button

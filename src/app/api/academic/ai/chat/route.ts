@@ -252,7 +252,8 @@ export async function POST(req: NextRequest) {
         systemPrompt,
         userPrompt: trimmedMsg,
         temperature: 0.3,
-        maxTokens: 1024
+        maxTokens: 4096,
+        complexity: 'medium',
       });
 
       // Filter out any emojis if AI outputs them by accident

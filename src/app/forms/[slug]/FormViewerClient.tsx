@@ -1,16 +1,17 @@
 'use client';
 
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { FormDefinition, FormField, SupportedLang, QuizSubmissionScore, ProctoringLog, ProctorViolationItem } from '@/types';
+import { splitFieldsIntoSections, hasActiveBranching, resolveNextSection } from '@/lib/forms/section-branching';
 import { createClient } from '@/lib/supabase/client';
 import { compressImage } from '@/lib/image-compression';
 import { toast } from 'sonner';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   CheckCircle2, AlertCircle, Upload, Star, Check, Globe,
-  Lock, ArrowRight, Loader2, RefreshCw, FileText, ChevronRight,
+  Lock, ArrowRight, Loader2, RefreshCw, FileText, ChevronRight, ChevronLeft,
   Info, Image as ImageIcon, Search, UserCheck, Shield, ShieldAlert,
   ShieldCheck, Timer, AlertOctagon, Maximize2, Minimize2, Award,
   XCircle, Clock, AlertTriangle, Eye, CheckCircle, X, Shuffle
@@ -35,6 +36,10 @@ const UI_TEXT: Record<SupportedLang, {
   submittingAs: string;
   publicGuestBadge: string;
   switchAccount: string;
+  nextSection: string;
+  prevSection: string;
+  sectionLabel: string;
+  ofLabel: string;
 }> = {
   th: {
     schoolName: 'โรงเรียนสมคิดวิทยา',
@@ -55,6 +60,10 @@ const UI_TEXT: Record<SupportedLang, {
     submittingAs: 'ส่งในนาม',
     publicGuestBadge: 'แบบฟอร์มสาธารณะ (บุคคลทั่วไป)',
     switchAccount: 'สลับบัญชี',
+    nextSection: 'ถัดไป',
+    prevSection: 'ย้อนกลับ',
+    sectionLabel: 'ส่วนที่',
+    ofLabel: 'จาก',
   },
   en: {
     schoolName: 'Somkidvittaya School',
@@ -75,6 +84,10 @@ const UI_TEXT: Record<SupportedLang, {
     submittingAs: 'Submitting as',
     publicGuestBadge: 'Public Form (Guest)',
     switchAccount: 'Switch account',
+    nextSection: 'Next',
+    prevSection: 'Back',
+    sectionLabel: 'Section',
+    ofLabel: 'of',
   },
   zh: {
     schoolName: 'Somkidvittaya学校',
@@ -95,6 +108,10 @@ const UI_TEXT: Record<SupportedLang, {
     submittingAs: '提交身份',
     publicGuestBadge: '公开表单（访客）',
     switchAccount: '切换账号',
+    nextSection: '下一步',
+    prevSection: '上一步',
+    sectionLabel: '部分',
+    ofLabel: '/',
   },
 };
 
@@ -275,6 +292,77 @@ export default function FormViewerClient({
   }, [timeSpentSeconds]);
 
   const executeSubmitRef = useRef<(isForced?: boolean, forcedReason?: string) => Promise<void>>(() => Promise.resolve());
+
+  // Conditional Section Branching State
+  const formSections = useMemo(() => splitFieldsIntoSections(displayFields), [displayFields]);
+  const isBranchedMode = useMemo(() => hasActiveBranching(displayFields), [displayFields]);
+  const [sectionHistory, setSectionHistory] = useState<number[]>([0]);
+  const currentSectionIdx = sectionHistory[sectionHistory.length - 1] ?? 0;
+  const activeSection = isBranchedMode ? formSections[currentSectionIdx] ?? formSections[0] : null;
+  const visibleFields = useMemo(() => {
+    if (!isBranchedMode || !activeSection) return displayFields;
+    return activeSection.header
+      ? [activeSection.header, ...activeSection.fields]
+      : activeSection.fields;
+  }, [isBranchedMode, activeSection, displayFields]);
+  const nextResolution = useMemo(
+    () =>
+      isBranchedMode
+        ? resolveNextSection(formSections, currentSectionIdx, answers)
+        : ({ type: 'submit' } as const),
+    [isBranchedMode, formSections, currentSectionIdx, answers]
+  );
+
+  const validateFieldsList = (fieldsToCheck: FormField[]): boolean => {
+    const nonInputTypes = ['section_header', 'image', 'info_text'];
+    const errors: Record<string, boolean> = {};
+    let hasError = false;
+
+    for (const field of fieldsToCheck) {
+      if (field.is_required && !nonInputTypes.includes(field.field_type)) {
+        const val = answers[field.field_key];
+        const isEmpty =
+          val === undefined ||
+          val === null ||
+          val === '' ||
+          (Array.isArray(val) && val.length === 0);
+
+        if (isEmpty) {
+          errors[field.field_key] = true;
+          hasError = true;
+        }
+      }
+    }
+
+    if (hasError) {
+      setValidationErrors(errors);
+      toast.error(t.validationError);
+      const firstErrorKey = Object.keys(errors)[0];
+      const el = document.getElementById(`field-${firstErrorKey}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      return false;
+    }
+
+    setValidationErrors({});
+    return true;
+  };
+
+  const handleNextSection = () => {
+    if (!validateFieldsList(visibleFields)) return;
+    if (nextResolution.type === 'section') {
+      setSectionHistory((prev) => [...prev, nextResolution.index]);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handlePrevSection = () => {
+    if (sectionHistory.length <= 1) return;
+    setValidationErrors({});
+    setSectionHistory((prev) => prev.slice(0, -1));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   // Shuffle questions & choices on client mount if configured
   useEffect(() => {
@@ -671,34 +759,7 @@ export default function FormViewerClient({
 
     // 1. Validation check (skip if forced submission e.g. auto submit on time out or cheating strike)
     if (!isForced) {
-      const nonInputTypes = ['section_header', 'image', 'info_text'];
-      const errors: Record<string, boolean> = {};
-      let hasError = false;
-
-      for (const field of displayFields) {
-        if (field.is_required && !nonInputTypes.includes(field.field_type)) {
-          const val = answers[field.field_key];
-          const isEmpty =
-            val === undefined ||
-            val === null ||
-            val === '' ||
-            (Array.isArray(val) && val.length === 0);
-
-          if (isEmpty) {
-            errors[field.field_key] = true;
-            hasError = true;
-          }
-        }
-      }
-
-      if (hasError) {
-        setValidationErrors(errors);
-        toast.error(t.validationError);
-        const firstErrorKey = Object.keys(errors)[0];
-        const el = document.getElementById(`field-${firstErrorKey}`);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
+      if (!validateFieldsList(visibleFields)) {
         return;
       }
     }
@@ -715,8 +776,23 @@ export default function FormViewerClient({
         });
       }
 
-      const currentAnswers = answersRef.current;
-      const currentAttachments = attachmentsRef.current;
+      let currentAnswers = answersRef.current;
+      let currentAttachments = attachmentsRef.current;
+      if (isBranchedMode) {
+        const visitedKeys = new Set<string>();
+        for (const secIdx of sectionHistory) {
+          const sec = formSections[secIdx];
+          if (sec) {
+            for (const f of sec.fields) visitedKeys.add(f.field_key);
+          }
+        }
+        currentAnswers = Object.fromEntries(
+          Object.entries(currentAnswers).filter(([k]) => visitedKeys.has(k))
+        );
+        currentAttachments = Object.fromEntries(
+          Object.entries(currentAttachments).filter(([k]) => visitedKeys.has(k))
+        );
+      }
       const currentTimeSpent = timeSpentSecondsRef.current;
 
       const res = await fetch(`/api/forms/${initialForm.slug}/submit`, {
@@ -768,6 +844,10 @@ export default function FormViewerClient({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isBranchedMode && nextResolution.type === 'section') {
+      handleNextSection();
+      return;
+    }
     await executeSubmit(false);
   };
 
@@ -1135,6 +1215,7 @@ export default function FormViewerClient({
               onClick={() => {
                 setAnswers({});
                 setAttachments({});
+                setSectionHistory([0]);
                 setIsSubmitted(false);
               }}
               className="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors"
@@ -1423,11 +1504,28 @@ export default function FormViewerClient({
             </div>
           </div>
 
+          {/* Section Step Progress Bar (Branched Mode Only) */}
+          {isBranchedMode && formSections.length > 1 && (
+            <div className="bg-white rounded-2xl border border-slate-200/80 px-5 py-3.5 shadow-2xs flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#1B3A6B] shrink-0">
+                <span>
+                  {t.sectionLabel} {currentSectionIdx + 1} {t.ofLabel} {formSections.length}
+                </span>
+              </div>
+              <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[#7B1C3E] rounded-full transition-all duration-300"
+                  style={{ width: `${Math.min(100, Math.round(((currentSectionIdx + 1) / formSections.length) * 100))}%` }}
+                />
+              </div>
+            </div>
+          )}
+
           {/* Render Form Elements in Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             {(() => {
               let quizQuestionCounter = 0;
-              return displayFields.map((field) => {
+              return visibleFields.map((field) => {
                 const rawLabel = getLocalized(field.label);
                 const isNonInput = ['section_header', 'image', 'info_text'].includes(field.field_type);
                 const isStudentField = isStudentLookupField(rawLabel);
@@ -1880,30 +1978,59 @@ export default function FormViewerClient({
           })()}
           </div>
 
-          {/* Submit Button Bar */}
+          {/* Submit / Section Navigation Button Bar */}
           <div className="pt-4 pb-12">
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className={`w-full flex items-center justify-center gap-2 py-3.5 px-6 active:scale-[0.99] text-white rounded-2xl font-bold text-base shadow-md hover:shadow-lg transition-all disabled:opacity-50 ${
-                isQuiz
-                  ? 'bg-[#1B3A6B] hover:bg-[#122849]'
-                  : 'bg-[#7B1C3E] hover:bg-[#631430]'
-              }`}
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  <span>{isQuiz ? 'กำลังส่งและประมวลผลคะแนน...' : t.submitting}</span>
-                </>
-              ) : (
-                <>
-                  {isQuiz ? <Award className="w-5 h-5" /> : null}
-                  <span>{isQuiz ? 'ส่งข้อสอบ (Submit Exam)' : t.submitButton}</span>
-                  {!isQuiz && <ChevronRight className="w-5 h-5" />}
-                </>
+            <div className="flex items-center gap-3">
+              {isBranchedMode && sectionHistory.length > 1 && (
+                <button
+                  type="button"
+                  onClick={handlePrevSection}
+                  disabled={isSubmitting}
+                  className="flex items-center justify-center gap-1.5 py-3.5 px-5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded-2xl font-bold text-sm shadow-xs transition-all active:scale-[0.99] shrink-0"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>{t.prevSection}</span>
+                </button>
               )}
-            </button>
+
+              {isBranchedMode && nextResolution.type === 'section' ? (
+                <button
+                  type="button"
+                  onClick={handleNextSection}
+                  className={`flex-1 flex items-center justify-center gap-2 py-3.5 px-6 active:scale-[0.99] text-white rounded-2xl font-bold text-base shadow-md hover:shadow-lg transition-all ${
+                    isQuiz
+                      ? 'bg-[#1B3A6B] hover:bg-[#122849]'
+                      : 'bg-[#7B1C3E] hover:bg-[#631430]'
+                  }`}
+                >
+                  <span>{t.nextSection}</span>
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className={`flex-1 flex items-center justify-center gap-2 py-3.5 px-6 active:scale-[0.99] text-white rounded-2xl font-bold text-base shadow-md hover:shadow-lg transition-all disabled:opacity-50 ${
+                    isQuiz
+                      ? 'bg-[#1B3A6B] hover:bg-[#122849]'
+                      : 'bg-[#7B1C3E] hover:bg-[#631430]'
+                  }`}
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      <span>{isQuiz ? 'กำลังส่งและประมวลผลคะแนน...' : t.submitting}</span>
+                    </>
+                  ) : (
+                    <>
+                      {isQuiz ? <Award className="w-5 h-5" /> : null}
+                      <span>{isQuiz ? 'ส่งข้อสอบ (Submit Exam)' : t.submitButton}</span>
+                      {!isQuiz && <ChevronRight className="w-5 h-5" />}
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
             <div className="text-center text-xs text-slate-400 mt-4">
               {t.schoolName} • ระบบแบบฟอร์มและข้อสอบอิเล็กทรอนิกส์มาตรฐานความปลอดภัย
             </div>

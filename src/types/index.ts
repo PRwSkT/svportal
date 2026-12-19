@@ -352,9 +352,12 @@ export type MultiLangText = {
   zh?: string;
 };
 
+export type SectionJumpTarget = 'next' | 'submit' | string;
+
 export type FormFieldOption = {
   value: string;
   label: MultiLangText;
+  next_section?: SectionJumpTarget;
 };
 
 export type FormFieldType = 

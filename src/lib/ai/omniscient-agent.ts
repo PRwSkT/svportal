@@ -634,6 +634,7 @@ export async function runOmniscientNongFahAgent(options: {
 4. ความเป็นส่วนตัว PDPA: ห้ามเปิดเผยเลขบัตรประชาชน 13 หลัก หรือเบอร์โทรศัพท์เต็มรูปแบบเด็ดขาด และผู้ปกครองดูได้เฉพาะบุตรหลานตนเอง
 5. การใช้เครื่องมือ (Tool Calling): หากคำถามเกี่ยวข้องกับข้อมูลนักเรียน, อาหาร, ค่าเทอม, ห้องพยาบาล, ตารางสอน, ปฏิทิน ให้เรียกใช้เครื่องมือที่กำหนดทันที
 6. หากเป็นคำถามทั่วไป (เช่น ไอเดียการสอน, อธิบายแนวคิดวิชาการ, ทักทาย, แต่งกลอน, ข่าวสาร): ตอบได้อย่างเป็นธรรมชาติและเป็นมิตรโดยไม่ต้องเรียกเครื่องมือ
+7. ความครบถ้วนของคำตอบ: ให้คำตอบที่ละเอียด ครบถ้วน ชัดเจน ครอบคลุมทุกประเด็นที่ผู้ใช้ถาม ไม่ตัดตอนหรือตอบสั้นจนขาดสาระสำคัญ
 ${collectiveContext}`;
 
   const toolsUsed: string[] = [];
@@ -641,7 +642,7 @@ ${collectiveContext}`;
 
   // Multi-turn contents builder
   const contents: any[] = [];
-  for (const hist of conversationHistory.slice(-4)) {
+  for (const hist of conversationHistory.slice(-8)) {
     contents.push({
       role: hist.role === 'model' ? 'model' : 'user',
       parts: [{ text: hist.text }],
@@ -659,6 +660,7 @@ ${collectiveContext}`;
       contents,
       tools: [{ functionDeclarations: NONGFAH_TOOL_DECLARATIONS as any }],
       temperature: 0.2,
+      maxOutputTokens: 8192,
       complexity: 'high',
     });
 
@@ -711,6 +713,7 @@ ${collectiveContext}`;
         systemInstruction,
         contents,
         temperature: 0.2,
+        maxOutputTokens: 8192,
         complexity: 'high',
       });
 

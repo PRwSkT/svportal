@@ -161,7 +161,7 @@ export async function callGemma(options: GemmaCallOptions): Promise<string> {
     systemPrompt,
     userPrompt,
     temperature = 0.2,
-    maxTokens = 2048,
+    maxTokens = 4096,
     responseMimeType,
   } = options;
 
@@ -174,13 +174,13 @@ export async function callGemma(options: GemmaCallOptions): Promise<string> {
 
   const candidateModels = getModelsForComplexity(complexity);
 
-  // Dynamic token allocation based on complexity to prevent schema truncation
+  // Dynamic token allocation based on complexity to prevent response/schema truncation (esp. Thai + thinking tokens)
   const effectiveMaxTokens =
     complexity === 'high'
-      ? Math.max(maxTokens, 4096)
+      ? Math.max(maxTokens, 8192)
       : complexity === 'medium'
-      ? Math.max(maxTokens, 2048)
-      : Math.min(maxTokens, 1024);
+      ? Math.max(maxTokens, 4096)
+      : Math.max(maxTokens, 2048);
 
   let lastError: Error | null = null;
 
@@ -318,7 +318,7 @@ export async function callGeminiWithTools(options: GeminiWithToolsOptions): Prom
     contents,
     tools,
     temperature = 0.2,
-    maxOutputTokens = 4096,
+    maxOutputTokens = 8192,
     complexity = 'medium',
   } = options;
 
@@ -415,7 +415,7 @@ export async function callGeminiWithTwoPassSearch(options: {
     systemPrompt,
     userPrompt,
     temperature = 0.2,
-    maxTokens = 2048,
+    maxTokens = 4096,
     responseMimeType,
     complexity = 'medium',
   } = options;
@@ -427,7 +427,7 @@ export async function callGeminiWithTwoPassSearch(options: {
       contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
       tools: [{ googleSearch: {} }],
       temperature: 0.1,
-      maxOutputTokens: 1024,
+      maxOutputTokens: 2048,
       complexity: 'medium',
     });
     if (searchRes.text) {
@@ -561,7 +561,7 @@ Design a complete, comprehensive, and detailed form structure for this requireme
     systemPrompt,
     userPrompt,
     temperature: 0.2,
-    maxTokens: 4096,
+    maxTokens: 8192,
     responseMimeType: 'application/json',
     complexity: 'high',
   });
@@ -678,7 +678,7 @@ Analyze this data, extract executive insights, and return the report in JSON.`;
     systemPrompt,
     userPrompt,
     temperature: 0.2,
-    maxTokens: 3500,
+    maxTokens: 6144,
     responseMimeType: 'application/json',
     complexity: 'high',
   });
@@ -956,9 +956,10 @@ Analyze the message, perform the action, and return strictly JSON.`;
     systemPrompt,
     userPrompt,
     temperature: 0.2,
-    maxTokens: 2500,
+    maxTokens: 6144,
     responseMimeType: 'application/json',
     enableSearchGrounding: shouldGround,
+    complexity: 'high',
   });
 
   const resObj = safeParseJson<NongFahChatResponse>(
