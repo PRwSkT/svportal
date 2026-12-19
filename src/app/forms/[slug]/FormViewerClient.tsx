@@ -1250,22 +1250,26 @@ export default function FormViewerClient({
   const formDesc = getLocalized(initialForm.description);
 
   return (
-    <div className="min-h-screen bg-[#F4F3EE] pb-16 font-sans text-[#1A202C]">
+    <div className="min-h-screen bg-[#F4F3EE] font-sans text-[#1A202C] flex flex-col">
       {/* Minimal International Masthead Bar */}
       <header className="bg-[#F4F3EE]/90 backdrop-blur-md border-b border-[#173D66]/8 sticky top-0 z-30">
-        <div className="max-w-[680px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="max-w-[680px] mx-auto px-4 sm:px-6 h-16 sm:h-[72px] flex items-center justify-between gap-3">
+          <a
+            href="https://www.somkidvittaya.ac.th"
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center shrink-0"
+            aria-label="Somkidvittaya School"
+          >
             <Image
               src="/logo2.png"
               alt="Somkidvittaya School"
-              width={120}
-              height={60}
-              className="h-8 w-auto object-contain shrink-0"
+              width={200}
+              height={96}
+              className="h-11 sm:h-12 w-auto object-contain"
+              priority
             />
-            <span className="text-[13px] font-semibold text-[#173D66] truncate hidden sm:inline">
-              {t.schoolName}
-            </span>
-          </div>
+          </a>
 
           {!isQuiz ? (
             <div className="flex items-center gap-0.5 text-xs">
@@ -1445,7 +1449,7 @@ export default function FormViewerClient({
       </AnimatePresence>
 
       {/* Main Unified Editorial Sheet */}
-      <main className={`max-w-[680px] mx-auto sm:px-6 pt-0 sm:pt-7 ${antiCheat?.block_clipboard ? 'select-none' : ''}`}>
+      <main className={`flex-1 w-full max-w-[680px] mx-auto sm:px-6 pt-0 sm:pt-7 pb-12 ${antiCheat?.block_clipboard ? 'select-none' : ''}`}>
         <form onSubmit={handleSubmit}>
           <div className="bg-white sm:rounded-2xl sm:border sm:border-[#173D66]/10 sm:shadow-[0_1px_3px_rgba(23,61,102,0.04)] overflow-hidden">
             {/* Step Progress Track (Top Hairline when Branched) */}
@@ -2052,12 +2056,45 @@ export default function FormViewerClient({
               )}
             </div>
           </div>
-
-          <div className="text-center text-[11px] text-slate-400 mt-5 px-4">
-            {t.schoolName}
-          </div>
         </form>
       </main>
+
+      {/* Official Somkidvittaya School Footer matching www.somkidvittaya.ac.th */}
+      <footer className="border-t border-[#173D66]/10 bg-[#ECEAE2]/70 mt-auto">
+        <div className="max-w-[680px] mx-auto px-5 sm:px-6 py-7 text-center space-y-2 text-[12px] text-slate-600">
+          <div className="font-semibold text-[#173D66]">
+            {lang === 'en' ? 'Somkidvittaya School' : lang === 'zh' ? 'Somkidvittaya School（颂吉维塔亚学校）' : 'โรงเรียนสมคิดวิทยา'}
+          </div>
+          <p className="text-[11.5px] text-slate-500 leading-relaxed">
+            {lang === 'en'
+              ? '80/5 Lang Wat Pa Pradu Rd., Tha Pradu, Mueang Rayong, Rayong 21000, Thailand'
+              : lang === 'zh'
+              ? '泰国罗勇府直辖县塔巴杜区瓦巴巴杜后路80/5号 21000'
+              : '80/5 ถ.หลังวัดป่าประดู่ ต.ท่าประดู่ อ.เมืองระยอง จ.ระยอง 21000 ประเทศไทย'}
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11.5px] text-slate-500">
+            <a href="tel:+6638611251" className="hover:text-[#173D66] transition-colors">
+              Tel: (+66)38-611251
+            </a>
+            <span className="text-slate-300">·</span>
+            <a href="mailto:mail@somkidvittaya.ac.th" className="hover:text-[#173D66] transition-colors">
+              mail@somkidvittaya.ac.th
+            </a>
+            <span className="text-slate-300">·</span>
+            <a
+              href="https://www.somkidvittaya.ac.th"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[#173D66] transition-colors"
+            >
+              www.somkidvittaya.ac.th
+            </a>
+          </div>
+          <div className="pt-3 mt-3 border-t border-[#173D66]/8 text-[10.5px] tracking-[0.06em] text-slate-400">
+            COPYRIGHT © SIRITHAM CO., LTD. ALL RIGHTS RESERVED.
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
