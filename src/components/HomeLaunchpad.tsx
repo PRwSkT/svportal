@@ -8,15 +8,18 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import {
   GraduationCap,
   FileText,
+  FileBarChart,
   Users,
   Wallet,
-  ShoppingBag,
+  WalletCards,
+  Package,
   Settings,
   QrCode,
   LineChart,
   ShoppingCart,
   CreditCard,
-  MessageSquare,
+  Receipt,
+  Sparkles,
   Radio,
   Globe,
   Clock,
@@ -24,6 +27,8 @@ import {
   Bell,
   BookOpen,
   CalendarDays,
+  CalendarRange,
+  CalendarCheck,
   CheckSquare,
   FileCheck2,
   Baby,
@@ -42,6 +47,16 @@ import {
   Search,
   X,
   ChevronRight,
+  MapPin,
+  School,
+  DoorOpen,
+  IdCard,
+  BadgeCheck,
+  LayoutGrid,
+  Briefcase,
+  Landmark,
+  Store,
+  Megaphone,
 } from 'lucide-react';
 import { getRoleConfig } from '@/lib/constants/roles';
 
@@ -61,6 +76,7 @@ interface DepartmentGroup {
   titleEn: string;
   shortTh: string;
   shortEn: string;
+  Icon: typeof Clock;
   dotColor: string;
   tileBg: string;
   tileFeaturedBg: string;
@@ -74,6 +90,7 @@ const DEPARTMENTS: DepartmentGroup[] = [
     titleEn: 'HR & Administration',
     shortTh: 'บุคคล & KPI',
     shortEn: 'HR & KPI',
+    Icon: Briefcase,
     dotColor: 'bg-[#7B1C3E]',
     tileBg: 'bg-[#7B1C3E]/[0.09] text-[#7B1C3E]',
     tileFeaturedBg: 'bg-[#7B1C3E] text-white',
@@ -81,6 +98,9 @@ const DEPARTMENTS: DepartmentGroup[] = [
       { id: 'admin_kpi', nameTh: 'ประเมิน KPI', nameEn: 'Staff KPI', href: '/admin/kpi', Icon: Award, keywords: 'kpi peer ประเมิน 360 evaluation', featured: true },
       { id: 'admin_attendance', nameTh: 'รายงานลงเวลา', nameEn: 'Attendance Log', href: '/admin/attendance', Icon: Clock, keywords: 'ลงเวลา เข้างาน สแกน attendance' },
       { id: 'admin_leave', nameTh: 'อนุมัติใบลา', nameEn: 'Leave Approvals', href: '/admin/leave', Icon: CalendarPlus, keywords: 'ใบลา ไปราชการ อนุมัติ leave' },
+      { id: 'staff_leave_portal', nameTh: 'แจ้งลา (ของฉัน)', nameEn: 'My Leave', href: '/leave', Icon: CalendarCheck, keywords: 'แจ้งลา ไปราชการ ใบลา ของฉัน leave' },
+      { id: 'admin_staff_cards', nameTh: 'บัตรบุคลากร (Admin)', nameEn: 'Staff ID Cards', href: '/admin/personnel/cards', Icon: IdCard, keywords: 'บัตร บุคลากร digital id card' },
+      { id: 'staff_id_card', nameTh: 'บัตรของฉัน', nameEn: 'My Digital ID', href: '/staff/id-card', Icon: BadgeCheck, keywords: 'บัตรประจำตัว ของฉัน digital id' },
       { id: 'admin_users', nameTh: 'ผู้ใช้งาน', nameEn: 'Users', href: '/admin/users', Icon: Users, keywords: 'ผู้ใช้ บุคลากร สิทธิ์ users' },
       { id: 'esar_governance', nameTh: 'e-SAR / ใบอนุญาต', nameEn: 'e-SAR', href: '/admin/governance', Icon: ShieldCheck, keywords: 'esar ธรรมาภิบาล ใบอนุญาต governance' },
     ],
@@ -91,6 +111,7 @@ const DEPARTMENTS: DepartmentGroup[] = [
     titleEn: 'Academic Affairs',
     shortTh: 'วิชาการ',
     shortEn: 'Academic',
+    Icon: GraduationCap,
     dotColor: 'bg-[#1B3A6B]',
     tileBg: 'bg-[#1B3A6B]/[0.09] text-[#1B3A6B]',
     tileFeaturedBg: 'bg-[#1B3A6B] text-white',
@@ -100,7 +121,7 @@ const DEPARTMENTS: DepartmentGroup[] = [
       { id: 'academic_early_years', nameTh: 'ปฐมวัย', nameEn: 'Early Years', href: '/academic/early-years', Icon: Baby, keywords: 'อนุบาล ปฐมวัย early years' },
       { id: 'academic_assignments', nameTh: 'การบ้าน', nameEn: 'Assignments', href: '/academic/assignments', Icon: ClipboardList, keywords: 'การบ้าน ชิ้นงาน assignments' },
       { id: 'academic_exams', nameTh: 'ข้อสอบ / OMR', nameEn: 'Exams & OMR', href: '/academic/exams', Icon: CheckSquare, keywords: 'ข้อสอบ omr exams' },
-      { id: 'academic_timetable', nameTh: 'ตารางสอน', nameEn: 'Timetable', href: '/academic/timetable', Icon: CalendarDays, keywords: 'ตารางสอน สอนแทน timetable' },
+      { id: 'academic_timetable', nameTh: 'ตารางสอน', nameEn: 'Timetable', href: '/academic/timetable', Icon: CalendarRange, keywords: 'ตารางสอน สอนแทน timetable' },
       { id: 'academic_documents', nameTh: 'เอกสาร ปพ.1–6', nameEn: 'PP.1–6 Docs', href: '/academic/documents', Icon: ScrollText, keywords: 'ปพ1 ปพ2 ปพ3 ปพ6 documents' },
       { id: 'academic_opec', nameTh: 'REGIS (สช.)', nameEn: 'OPEC REGIS', href: '/academic/opec', Icon: FileCheck2, keywords: 'สช regis opec' },
       { id: 'calendar', nameTh: 'ปฏิทิน & เวรครู', nameEn: 'Calendar', href: '/calendar', Icon: CalendarDays, keywords: 'ปฏิทิน เวรครู calendar' },
@@ -113,6 +134,7 @@ const DEPARTMENTS: DepartmentGroup[] = [
     titleEn: 'Students & Pastoral Care',
     shortTh: 'นักเรียน',
     shortEn: 'Students',
+    Icon: Users,
     dotColor: 'bg-[#0369A1]',
     tileBg: 'bg-[#0369A1]/[0.09] text-[#0369A1]',
     tileFeaturedBg: 'bg-[#0369A1] text-white',
@@ -132,14 +154,15 @@ const DEPARTMENTS: DepartmentGroup[] = [
     titleEn: 'Finance & Accounting',
     shortTh: 'การเงิน',
     shortEn: 'Finance',
+    Icon: Landmark,
     dotColor: 'bg-[#15803D]',
     tileBg: 'bg-[#15803D]/[0.09] text-[#15803D]',
     tileFeaturedBg: 'bg-[#15803D] text-white',
     tools: [
       { id: 'dashboard', nameTh: 'สรุปรายรับ', nameEn: 'Dashboard', href: '/dashboard', Icon: LineChart, keywords: 'แดชบอร์ด การเงิน สรุป dashboard', featured: true },
       { id: 'pos_fees', nameTh: 'รับชำระค่าเทอม', nameEn: 'Tuition POS', href: '/pos/fees', Icon: CreditCard, keywords: 'ค่าเทอม ใบเสร็จ ชำระเงิน fees' },
-      { id: 'admin_fees', nameTh: 'ผ่อนชำระ / ค่าปรับ', nameEn: 'Installments', href: '/admin/fees', Icon: CreditCard, keywords: 'ผ่อนชำระ ค่าปรับ installments' },
-      { id: 'admin_reports', nameTh: 'รายงานการเงิน', nameEn: 'Reports', href: '/admin/reports', Icon: FileText, keywords: 'รายงาน บัญชี reports' },
+      { id: 'admin_fees', nameTh: 'ผ่อนชำระ / ค่าปรับ', nameEn: 'Installments', href: '/admin/fees', Icon: Receipt, keywords: 'ผ่อนชำระ ค่าปรับ installments' },
+      { id: 'admin_reports', nameTh: 'รายงานการเงิน', nameEn: 'Reports', href: '/admin/reports', Icon: FileBarChart, keywords: 'รายงาน บัญชี reports' },
       { id: 'subsidy_free15y', nameTh: 'เรียนฟรี 15 ปี', nameEn: '15Y Subsidy', href: '/admin/subsidy/free15y', Icon: HandCoins, keywords: 'อร11 เงินอุดหนุน เรียนฟรี subsidy' },
     ],
   },
@@ -149,14 +172,15 @@ const DEPARTMENTS: DepartmentGroup[] = [
     titleEn: 'Co-op Store & Wallet',
     shortTh: 'สหกรณ์',
     shortEn: 'Co-op',
+    Icon: Store,
     dotColor: 'bg-[#B45309]',
     tileBg: 'bg-[#B45309]/[0.09] text-[#B45309]',
     tileFeaturedBg: 'bg-[#B45309] text-white',
     tools: [
       { id: 'pos_shop', nameTh: 'POS สหกรณ์', nameEn: 'Co-op POS', href: '/pos/shop', Icon: ShoppingCart, keywords: 'ร้านค้า สหกรณ์ ขายของ pos shop', featured: true },
-      { id: 'admin_products', nameTh: 'คลังสินค้า', nameEn: 'Inventory', href: '/admin/products', Icon: ShoppingBag, keywords: 'สินค้า สต็อก products' },
+      { id: 'admin_products', nameTh: 'คลังสินค้า', nameEn: 'Inventory', href: '/admin/products', Icon: Package, keywords: 'สินค้า สต็อก products' },
       { id: 'pos_wallet_topup', nameTh: 'เติม Wallet', nameEn: 'Top-up', href: '/pos/wallet/topup', Icon: Wallet, keywords: 'เติมเงิน wallet topup' },
-      { id: 'admin_wallet_students', nameTh: 'Wallet นักเรียน', nameEn: 'Wallets', href: '/admin/wallet/students', Icon: Users, keywords: 'กระเป๋าเงิน นักเรียน wallet' },
+      { id: 'admin_wallet_students', nameTh: 'Wallet นักเรียน', nameEn: 'Wallets', href: '/admin/wallet/students', Icon: WalletCards, keywords: 'กระเป๋าเงิน นักเรียน wallet' },
     ],
   },
   {
@@ -165,6 +189,7 @@ const DEPARTMENTS: DepartmentGroup[] = [
     titleEn: 'PR & Communications',
     shortTh: 'ประชาสัมพันธ์',
     shortEn: 'PR & Media',
+    Icon: Megaphone,
     dotColor: 'bg-[#475569]',
     tileBg: 'bg-[#475569]/[0.09] text-[#334155]',
     tileFeaturedBg: 'bg-[#334155] text-white',
@@ -172,12 +197,13 @@ const DEPARTMENTS: DepartmentGroup[] = [
       { id: 'parent_communications', nameTh: 'สื่อสารผู้ปกครอง', nameEn: 'Parent Comms', href: '/admin/communications', Icon: MessageCircle, keywords: 'สื่อสาร ผู้ปกครอง แชท comms', featured: true },
       { id: 'admin_notifications', nameTh: 'ส่งแจ้งเตือน', nameEn: 'Notifications', href: '/admin/notifications', Icon: Bell, keywords: 'แจ้งเตือน push notification' },
       { id: 'admin_website', nameTh: 'เว็บไซต์โรงเรียน', nameEn: 'Website CMS', href: '/admin/website', Icon: Globe, keywords: 'เว็บไซต์ ข่าวสาร website' },
-      { id: 'admin_google_business', nameTh: 'เวลาเปิด-ปิด Google', nameEn: 'Google Business', href: '/admin/google-business', Icon: Clock, keywords: 'google business maps เวลาเปิดปิด วันหยุด hours' },
+      { id: 'admin_google_business', nameTh: 'เวลาเปิด-ปิด Google', nameEn: 'Google Business', href: '/admin/google-business', Icon: MapPin, keywords: 'google business maps เวลาเปิดปิด วันหยุด hours' },
+      { id: 'school_visits', nameTh: 'นัดเยี่ยมชมโรงเรียน', nameEn: 'School Visits', href: '/admin/school-visits', Icon: School, keywords: 'เยี่ยมชมโรงเรียน school visit นัดหมาย สมัครเรียน' },
       { id: 'admin_forms', nameTh: 'แบบฟอร์ม', nameEn: 'Forms', href: '/admin/forms', Icon: FileText, keywords: 'ฟอร์ม แบบสอบถาม forms' },
-      { id: 'post_assistant', nameTh: 'Post Assistant', nameEn: 'Post Studio', href: '/post-assistant', Icon: MessageSquare, keywords: 'โพสต์ facebook ig social' },
+      { id: 'post_assistant', nameTh: 'Post Assistant', nameEn: 'Post Studio', href: '/post-assistant', Icon: Sparkles, keywords: 'โพสต์ facebook ig social' },
       { id: 'audio_remote', nameTh: 'กระจายเสียง', nameEn: 'Audio PA', href: '/audio-remote', Icon: Radio, keywords: 'เสียงตามสาย ออด ประกาศ audio' },
       { id: 'admin_signage', nameTh: 'จอทีวี Signage', nameEn: 'Signage TV', href: '/admin/signage', Icon: Tv, keywords: 'ทีวี จอ signage' },
-      { id: 'room_booking', nameTh: 'จองห้องประชุม', nameEn: 'Room Booking', href: '/admin/room-booking', Icon: CalendarDays, keywords: 'จองห้อง ประชุม room booking' },
+      { id: 'room_booking', nameTh: 'จองห้องประชุม', nameEn: 'Room Booking', href: '/admin/room-booking', Icon: DoorOpen, keywords: 'จองห้อง ประชุม room booking' },
       { id: 'qr_generator', nameTh: 'สร้าง QR', nameEn: 'QR Code', href: '/qr-generator', Icon: QrCode, keywords: 'qr code สร้างคิวอาร์' },
     ],
   },
@@ -223,6 +249,8 @@ export default function HomeLaunchpad() {
         ...dept,
         tools: dept.tools.filter(
           (tool) =>
+            tool.id === 'staff_leave_portal' ||
+            tool.id === 'staff_id_card' ||
             isAdmin ||
             showAll ||
             assignedFeatures.includes(tool.id) ||
@@ -441,17 +469,19 @@ export default function HomeLaunchpad() {
             role="tab"
             aria-selected={selectedDeptId === 'all'}
             onClick={() => setSelectedDeptId('all')}
-            className={`snap-start shrink-0 h-9 px-3.5 rounded-xl text-xs sm:text-sm font-medium border transition-colors duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7B1C3E] cursor-pointer ${
+            className={`snap-start shrink-0 h-9 px-3.5 rounded-xl text-xs sm:text-sm font-medium border inline-flex items-center gap-1.5 transition-colors duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7B1C3E] cursor-pointer ${
               selectedDeptId === 'all'
                 ? 'bg-[#1F1B16] text-white border-[#1F1B16]'
                 : 'bg-white text-[#5E554A] border-[#1F1B16]/10 hover:text-[#1F1B16] hover:border-[#1F1B16]/20'
             }`}
           >
-            {isTh ? 'ทั้งหมด' : 'All'}
+            <LayoutGrid className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{isTh ? 'ทั้งหมด' : 'All'}</span>
           </button>
 
           {accessibleDepartments.map((dept) => {
             const active = selectedDeptId === dept.id;
+            const DeptIcon = dept.Icon;
             return (
               <button
                 key={dept.id}
@@ -459,18 +489,13 @@ export default function HomeLaunchpad() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSelectedDeptId(dept.id)}
-                className={`snap-start shrink-0 h-9 px-3.5 rounded-xl text-xs sm:text-sm font-medium border inline-flex items-center gap-2 transition-colors duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7B1C3E] cursor-pointer ${
+                className={`snap-start shrink-0 h-9 px-3.5 rounded-xl text-xs sm:text-sm font-medium border inline-flex items-center gap-1.5 transition-colors duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7B1C3E] cursor-pointer ${
                   active
                     ? 'bg-[#1F1B16] text-white border-[#1F1B16]'
                     : 'bg-white text-[#5E554A] border-[#1F1B16]/10 hover:text-[#1F1B16] hover:border-[#1F1B16]/20'
                 }`}
               >
-                <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${
-                    active ? 'bg-white' : dept.dotColor
-                  }`}
-                  aria-hidden="true"
-                />
+                <DeptIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{isTh ? dept.shortTh : dept.shortEn}</span>
                 <span
                   className={`text-xs tabular-nums ${
@@ -533,17 +558,21 @@ export default function HomeLaunchpad() {
             </p>
           )}
 
-          {visibleDepartments.map((dept) => (
+          {visibleDepartments.map((dept) => {
+            const DeptIcon = dept.Icon;
+            return (
             <section
               key={dept.id}
               className="bg-white rounded-2xl border border-[#1F1B16]/10 shadow-[0_1px_2px_rgba(0,0,0,0.03)] overflow-hidden"
             >
               <header className="px-5 py-3.5 border-b border-[#1F1B16]/8 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${dept.dotColor}`}
+                  <div
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${dept.tileBg}`}
                     aria-hidden="true"
-                  />
+                  >
+                    <DeptIcon className="w-4 h-4" strokeWidth={1.9} />
+                  </div>
                   <h2 className="text-sm sm:text-base font-semibold text-[#1F1B16] truncate">
                     {isTh ? dept.titleTh : dept.titleEn}
                   </h2>
@@ -577,7 +606,8 @@ export default function HomeLaunchpad() {
                 })}
               </div>
             </section>
-          ))}
+            );
+          })}
         </motion.div>
       )}
     </div>

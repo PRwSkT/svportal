@@ -51,7 +51,18 @@ import {
   ClipboardList,
   Tv,
   CalendarPlus,
+  CalendarRange,
+  CalendarCheck,
   MapPin,
+  Receipt,
+  WalletCards,
+  IdCard,
+  School,
+  DoorOpen,
+  Landmark,
+  Store,
+  Briefcase,
+  Megaphone,
 } from 'lucide-react';
 import { NotificationBell } from '@/components/NotificationBell';
 
@@ -99,14 +110,14 @@ export function AppNav() {
     // Finance & Accounting
     { id: 'dashboard', href: '/dashboard', label: dict.nav.dashboard, category: dict.nav.financeAccounting, icon: FileBarChart, colorClass: 'text-blue-600 bg-blue-50 border-blue-200' },
     { id: 'pos_fees', href: '/pos/fees', label: dict.nav.posFees, category: dict.nav.financeAccounting, icon: CreditCard, colorClass: 'text-indigo-600 bg-indigo-50 border-indigo-200' },
-    { id: 'admin_fees', href: '/admin/fees', label: language === 'th' ? 'ระบบผ่อนชำระ 5 เดือน & ค่าปรับ' : 'Installments & Late Fees', category: dict.nav.financeAccounting, icon: CreditCard, colorClass: 'text-rose-600 bg-rose-50 border-rose-200' },
+    { id: 'admin_fees', href: '/admin/fees', label: language === 'th' ? 'ระบบผ่อนชำระ 5 เดือน & ค่าปรับ' : 'Installments & Late Fees', category: dict.nav.financeAccounting, icon: Receipt, colorClass: 'text-rose-600 bg-rose-50 border-rose-200' },
     { id: 'admin_reports', href: '/admin/reports', label: dict.nav.adminReports, category: dict.nav.financeAccounting, icon: DollarSign, colorClass: 'text-emerald-600 bg-emerald-50 border-emerald-200' },
     { id: 'subsidy_free15y', href: '/admin/subsidy/free15y', label: language === 'th' ? 'เงินอุดหนุนเรียนฟรี 15 ปี (อร.11)' : '15Y Free Education Subsidy', category: dict.nav.financeAccounting, icon: HandCoins, colorClass: 'text-teal-600 bg-teal-50 border-teal-200' },
     // Co-op Store
     { id: 'pos_shop', href: '/pos/shop', label: dict.nav.posShop, category: dict.nav.coopStore, icon: ShoppingBag, colorClass: 'text-emerald-600 bg-emerald-50 border-emerald-200' },
     { id: 'admin_products', href: '/admin/products', label: dict.nav.adminProducts, category: dict.nav.coopStore, icon: Package, colorClass: 'text-amber-600 bg-amber-50 border-amber-200' },
     { id: 'pos_wallet_topup', href: '/pos/wallet/topup', label: dict.nav.posWalletTopup, category: dict.nav.coopStore, icon: Wallet, colorClass: 'text-teal-600 bg-teal-50 border-teal-200' },
-    { id: 'admin_wallet_students', href: '/admin/wallet/students', label: dict.nav.adminWalletStudents, category: dict.nav.coopStore, icon: Wallet, colorClass: 'text-cyan-600 bg-cyan-50 border-cyan-200' },
+    { id: 'admin_wallet_students', href: '/admin/wallet/students', label: dict.nav.adminWalletStudents, category: dict.nav.coopStore, icon: WalletCards, colorClass: 'text-cyan-600 bg-cyan-50 border-cyan-200' },
     // Registrar & Student Care
     { id: 'admin_students', href: '/admin/students', label: dict.nav.adminStudents, category: dict.nav.registrar, icon: GraduationCap, colorClass: 'text-blue-600 bg-blue-50 border-blue-200' },
     { id: 'student_attendance', href: '/admin/students/attendance', label: language === 'th' ? 'เช็กชื่อนักเรียน & ใบลา 360°' : 'Attendance & Leave 360°', category: dict.nav.registrar, icon: UserCheck, colorClass: 'text-indigo-600 bg-indigo-50 border-indigo-200' },
@@ -117,11 +128,11 @@ export function AppNav() {
     { id: 'school_infirmary', href: '/admin/health/infirmary', label: language === 'th' ? 'ห้องพยาบาล & แจ้งเตือนแพ้ยา' : 'School Infirmary', category: dict.nav.registrar, icon: Stethoscope, colorClass: 'text-red-600 bg-red-50 border-red-200' },
     // HR & Administration
     { id: 'admin_forms', href: '/admin/forms', label: dict.nav.adminForms, category: dict.nav.hrAdmin, icon: FileText, colorClass: 'text-rose-600 bg-rose-50 border-rose-200' },
-    { id: 'admin_staff_cards', href: '/admin/personnel/cards', label: language === 'th' ? 'บัตรประจำตัวบุคลากร (Digital ID)' : 'Staff Digital ID Cards', category: dict.nav.hrAdmin, icon: ShieldCheck, colorClass: 'text-[#183e66] bg-sky-50 border-sky-200' },
+    { id: 'admin_staff_cards', href: '/admin/personnel/cards', label: language === 'th' ? 'บัตรประจำตัวบุคลากร (Digital ID)' : 'Staff Digital ID Cards', category: dict.nav.hrAdmin, icon: IdCard, colorClass: 'text-[#183e66] bg-sky-50 border-sky-200' },
     { id: 'admin_kpi', href: '/admin/kpi', label: dict.nav.adminKpi, category: dict.nav.hrAdmin, icon: Award, colorClass: 'text-[#7B1C3E] bg-[#7B1C3E]/10 border-[#7B1C3E]/20' },
     { id: 'admin_attendance', href: '/admin/attendance', label: dict.nav.adminAttendance, category: dict.nav.hrAdmin, icon: Clock, colorClass: 'text-purple-600 bg-purple-50 border-purple-200' },
     { id: 'admin_leave', href: '/admin/leave', label: language === 'th' ? 'แดชบอร์ดแจ้งลา / ไปราชการ' : 'Leave & Duty Dashboard', category: dict.nav.hrAdmin, icon: CalendarPlus, colorClass: 'text-[#7B1C3E] bg-rose-50 border-rose-200' },
-    { id: 'staff_leave_portal', href: '/leave', label: language === 'th' ? 'แจ้งลา / ไปราชการ (ของฉัน)' : 'My Leave & Duty', category: dict.nav.hrAdmin, icon: FileText, colorClass: 'text-indigo-600 bg-indigo-50 border-indigo-200' },
+    { id: 'staff_leave_portal', href: '/leave', label: language === 'th' ? 'แจ้งลา / ไปราชการ (ของฉัน)' : 'My Leave & Duty', category: dict.nav.hrAdmin, icon: CalendarCheck, colorClass: 'text-indigo-600 bg-indigo-50 border-indigo-200' },
     { id: 'admin_users', href: '/admin/users', label: dict.nav.adminUsers, category: dict.nav.hrAdmin, icon: Users, colorClass: 'text-violet-600 bg-violet-50 border-violet-200' },
     { id: 'esar_governance', href: '/admin/governance', label: language === 'th' ? 'ธรรมาภิบาล & รายงาน e-SAR' : 'Governance & e-SAR', category: dict.nav.hrAdmin, icon: ShieldCheck, colorClass: 'text-indigo-600 bg-indigo-50 border-indigo-200' },
     // PR & Communications
@@ -129,11 +140,11 @@ export function AppNav() {
     { id: 'admin_notifications', href: '/admin/notifications', label: language === 'th' ? 'ระบบแจ้งเตือน AI' : 'AI Notifications', category: dict.nav.pr, icon: Bell, colorClass: 'text-rose-600 bg-rose-50 border-rose-200' },
     { id: 'admin_website', href: '/admin/website', label: dict.nav.adminWebsite, category: dict.nav.pr, icon: Globe, colorClass: 'text-sky-600 bg-sky-50 border-sky-200' },
     { id: 'admin_google_business', href: '/admin/google-business', label: language === 'th' ? 'เวลาเปิด-ปิด & วันหยุด Google Business' : 'Google Business Hours', category: dict.nav.pr, icon: MapPin, colorClass: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
-    { id: 'school_visits', href: '/admin/school-visits', label: language === 'th' ? 'นัดเยี่ยมชมโรงเรียน (School Visit)' : 'School Visits', category: dict.nav.pr, icon: CalendarDays, colorClass: 'text-[#6E0D22] bg-[#6E0D22]/10 border-[#6E0D22]/20' },
+    { id: 'school_visits', href: '/admin/school-visits', label: language === 'th' ? 'นัดเยี่ยมชมโรงเรียน (School Visit)' : 'School Visits', category: dict.nav.pr, icon: School, colorClass: 'text-[#6E0D22] bg-[#6E0D22]/10 border-[#6E0D22]/20' },
     { id: 'post_assistant', href: '/post-assistant', label: dict.nav.postAssistant, category: dict.nav.pr, icon: Sparkles, colorClass: 'text-indigo-600 bg-indigo-50 border-indigo-200' },
     { id: 'audio_remote', href: '/audio-remote', label: dict.nav.audioRemote, category: dict.nav.pr, icon: Radio, colorClass: 'text-amber-600 bg-amber-50 border-amber-200' },
     { id: 'admin_signage', href: '/admin/signage', label: language === 'th' ? 'จอประชาสัมพันธ์ทีวี (Signage)' : 'Digital Signage TV', category: dict.nav.pr, icon: Tv, colorClass: 'text-blue-700 bg-blue-50 border-blue-200' },
-    { id: 'room_booking', href: '/admin/room-booking', label: language === 'th' ? 'ระบบจองห้อง & จอแสดงผลหน้าห้อง' : 'Smart Room Booking & Display', category: dict.nav.pr, icon: CalendarDays, colorClass: 'text-[#091b30] bg-amber-50 border-amber-200' },
+    { id: 'room_booking', href: '/admin/room-booking', label: language === 'th' ? 'ระบบจองห้อง & จอแสดงผลหน้าห้อง' : 'Smart Room Booking & Display', category: dict.nav.pr, icon: DoorOpen, colorClass: 'text-[#091b30] bg-amber-50 border-amber-200' },
     { id: 'qr_generator', href: '/qr-generator', label: dict.nav.qrGenerator, category: dict.nav.pr, icon: QrCode, colorClass: 'text-pink-600 bg-pink-50 border-pink-200' },
     // Academic Affairs (งานวิชาการและงานวัดผล)
     { id: 'academic_hub', href: '/academic', label: language === 'th' ? 'ศูนย์รวมวิชาการ' : 'Academic Hub', category: language === 'th' ? 'งานวิชาการ' : 'Academic Affairs', icon: GraduationCap, colorClass: 'text-indigo-600 bg-indigo-50 border-indigo-200' },
@@ -141,7 +152,7 @@ export function AppNav() {
     { id: 'academic_early_years', href: '/academic/early-years', label: language === 'th' ? 'สมุดปฐมวัย & กิจวัตรรายวัน' : 'Early Years & Daily Care', category: language === 'th' ? 'งานวิชาการ' : 'Academic Affairs', icon: Baby, colorClass: 'text-pink-600 bg-pink-50 border-pink-200' },
     { id: 'academic_assignments', href: '/academic/assignments', label: language === 'th' ? 'สั่งการบ้าน & ชิ้นงานประถม' : 'Primary Assignments', category: language === 'th' ? 'งานวิชาการ' : 'Academic Affairs', icon: ClipboardList, colorClass: 'text-blue-600 bg-blue-50 border-blue-200' },
     { id: 'academic_exams', href: '/academic/exams', label: language === 'th' ? 'คลังข้อสอบ & ตรวจ OMR' : 'Exams & OMR', category: language === 'th' ? 'งานวิชาการ' : 'Academic Affairs', icon: CheckSquare, colorClass: 'text-amber-600 bg-amber-50 border-amber-200' },
-    { id: 'academic_timetable', href: '/academic/timetable', label: language === 'th' ? 'ตารางสอน & จัดสอนแทน' : 'Timetable', category: language === 'th' ? 'งานวิชาการ' : 'Academic Affairs', icon: CalendarDays, colorClass: 'text-sky-600 bg-sky-50 border-sky-200' },
+    { id: 'academic_timetable', href: '/academic/timetable', label: language === 'th' ? 'ตารางสอน & จัดสอนแทน' : 'Timetable', category: language === 'th' ? 'งานวิชาการ' : 'Academic Affairs', icon: CalendarRange, colorClass: 'text-sky-600 bg-sky-50 border-sky-200' },
     { id: 'academic_documents', href: '/academic/documents', label: language === 'th' ? 'ออกเอกสาร ปพ.1-3 & ปพ.6' : 'Statutory Docs (PP.1-6)', category: language === 'th' ? 'งานวิชาการ' : 'Academic Affairs', icon: ScrollText, colorClass: 'text-teal-600 bg-teal-50 border-teal-200' },
     { id: 'academic_opec', href: '/academic/opec', label: language === 'th' ? 'ส่งออก REGIS (สช.)' : 'OPEC REGIS', category: language === 'th' ? 'งานวิชาการ' : 'Academic Affairs', icon: FileCheck2, colorClass: 'text-purple-600 bg-purple-50 border-purple-200' },
     { id: 'admin_academic', href: '/admin/academic', label: language === 'th' ? 'ตั้งค่าหลักสูตร & ห้องเรียน' : 'Academic Setup', category: language === 'th' ? 'งานวิชาการ' : 'Academic Affairs', icon: SettingsIcon, colorClass: 'text-slate-600 bg-slate-50 border-slate-200' },
@@ -168,6 +179,15 @@ export function AppNav() {
 
   // Unique categories of accessible modules
   const categories = Array.from(new Set(accessibleModules.map((m) => m.category)));
+
+  const getCategoryIcon = (category: string) => {
+    if (category === dict.nav.financeAccounting) return Landmark;
+    if (category === dict.nav.coopStore) return Store;
+    if (category === dict.nav.registrar) return Users;
+    if (category === dict.nav.hrAdmin) return Briefcase;
+    if (category === dict.nav.pr) return Megaphone;
+    return GraduationCap;
+  };
 
   // Current active module if any
   const currentActiveModule = allModules.find(
@@ -256,10 +276,12 @@ export function AppNav() {
                     <div className="space-y-4 max-h-[68vh] overflow-y-auto pr-1">
                       {categories.map((category) => {
                         const items = accessibleModules.filter((m) => m.category === category);
+                        const CategoryIcon = getCategoryIcon(category);
                         return (
                           <div key={category}>
-                            <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
-                              {category}
+                            <h4 className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
+                              <CategoryIcon className="w-3.5 h-3.5 text-[#7B1C3E] dark:text-pink-400 shrink-0" />
+                              <span>{category}</span>
                             </h4>
                             <div className="grid grid-cols-2 gap-2">
                               {items.map((item) => {
@@ -528,17 +550,19 @@ export function AppNav() {
                     : 'bg-sky-50 dark:bg-sky-950/50 text-[#183e66] dark:text-sky-300 hover:bg-sky-100 border border-sky-200/80'
                 }`}
               >
-                <ShieldCheck className="w-4 h-4 text-sky-600 shrink-0" />
+                <IdCard className="w-4 h-4 text-sky-600 shrink-0" />
                 <span>{language === 'th' ? 'บัตรของฉัน' : 'My ID'}</span>
               </Link>
             </div>
 
             {categories.map((category) => {
               const items = accessibleModules.filter((m) => m.category === category);
+              const CategoryIcon = getCategoryIcon(category);
               return (
                 <div key={category} className="space-y-1.5">
-                  <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-1">
-                    {category}
+                  <h4 className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider px-1">
+                    <CategoryIcon className="w-3.5 h-3.5 text-[#7B1C3E] dark:text-pink-400 shrink-0" />
+                    <span>{category}</span>
                   </h4>
                   <div className="grid grid-cols-1 gap-1">
                     {items.map((item) => {
