@@ -13,8 +13,11 @@ import {
 
 /**
  * Resolves all relevant SV Portal staff user IDs & push subscriptions who should receive
- * School Visit alerts (admins, executives, staff assigned `school_visits` or `admin_website`,
- * or users whose email is listed in `settings.notify_emails`).
+ * School Visit alerts:
+ * - Admins & Executives (app_users.role or personnel.category)
+ * - Education Support Staff ("เจ้าหน้าที่สนับสนุนการศึกษา")
+ * - Staff assigned `school_visits` or `admin_website`
+ * - Staff whose email is listed in `settings.notify_emails`
  */
 export async function resolveSchoolVisitStaffRecipients(notifyEmails: string[] = []): Promise<{
   userIds: string[];
@@ -25,11 +28,16 @@ export async function resolveSchoolVisitStaffRecipients(notifyEmails: string[] =
     notifyEmails.map((e) => e.trim().toLowerCase()).filter(Boolean)
   );
 
-  const { data: users } = await admin
-    .from('app_users')
-    .select('id, email, role, assigned_features');
+  const [{ data: users }, { data: personnelRows }] = await Promise.all([
+    admin.from('app_users').select('id, email, role, assigned_features'),
+    admin
+      .from('personnel')
+      .select('user_id, email, category, position_th')
+      .eq('is_active', true),
+  ]);
 
   const matchedIds = new Set<string>();
+
   for (const u of users || []) {
     const role = String(u.role || '').toLowerCase();
     const email = String(u.email || '').trim().toLowerCase();
@@ -43,6 +51,21 @@ export async function resolveSchoolVisitStaffRecipients(notifyEmails: string[] =
       (email && normalizedNotifyEmails.has(email))
     ) {
       matchedIds.add(u.id);
+    }
+  }
+
+  for (const p of personnelRows || []) {
+    if (!p.user_id) continue;
+    const pos = String(p.position_th || '');
+    const cat = String(p.category || '').toLowerCase();
+    const email = String(p.email || '').trim().toLowerCase();
+
+    if (
+      cat === 'executive' ||
+      pos.includes('เจ้าหน้าที่สนับสนุนการศึกษา') ||
+      (email && normalizedNotifyEmails.has(email))
+    ) {
+      matchedIds.add(p.user_id);
     }
   }
 

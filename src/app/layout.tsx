@@ -3,6 +3,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { AppNav } from "@/components/AppNav";
 import { GlobalNongFahBot } from "@/components/nongfah/GlobalNongFahBot";
+import { PushOptInPrompt } from "@/components/PushOptInPrompt";
 import { GlobalWatermark, GlobalMainContainer } from "@/components/GlobalWatermark";
 import { Toaster } from "sonner";
 import { headers } from "next/headers";
@@ -63,6 +64,7 @@ export default async function RootLayout({
               {children}
             </GlobalMainContainer>
             <GlobalNongFahBot />
+            <PushOptInPrompt />
           </AuthProvider>
         </LanguageProvider>
       </body>
