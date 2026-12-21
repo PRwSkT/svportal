@@ -37,8 +37,8 @@ export async function POST() {
     }
 
     const pushResult = await broadcastPushNotifications(subs, {
-      title: '🔔 ทดสอบการแจ้งเตือนลงเวลา (SV-Portal)',
-      body: 'ระบบแจ้งเตือนทำงานปกติ! คุณจะได้รับเตือนอัตโนมัติเวลา 07:00, 07:20, 17:00 และ 17:20 น.',
+      title: 'ทดสอบการแจ้งเตือน SV Portal',
+      body: 'ระบบแจ้งเตือนพร้อมใช้งาน คุณจะได้รับแจ้งเตือนลงเวลาอัตโนมัติเวลา 07:00, 07:20, 17:00 และ 17:20 น.',
       url: '/attendance',
       tag: `test-push-${Date.now()}`,
       data: { type: 'attendance_test' },

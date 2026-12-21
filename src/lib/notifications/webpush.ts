@@ -71,9 +71,12 @@ export async function sendPushNotification(
     },
   };
 
+  const stripEmojis = (str: string) =>
+    str.replace(/[\u{1F300}-\u{1FAFF}\u{2300}-\u{27BF}\u{FE0F}]/gu, '').replace(/\s{2,}/g, ' ').trim();
+
   const notificationData = JSON.stringify({
-    title: payload.title,
-    body: payload.body,
+    title: stripEmojis(payload.title || ''),
+    body: stripEmojis(payload.body || ''),
     icon: payload.icon || '/images/nongfah/nongfah-avatar.png',
     badge: payload.badge || '/icons/badge-96.png',
     tag: payload.tag || 'svportal-notification',
