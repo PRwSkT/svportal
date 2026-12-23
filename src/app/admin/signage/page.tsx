@@ -41,8 +41,12 @@ export default function AdminSignagePage() {
   const [isServerOnline, setIsServerOnline] = useState<boolean>(false);
   const [isChecking, setIsChecking] = useState<boolean>(true);
   const [devices, setDevices] = useState<DeviceItem[]>([]);
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('tv-llc-01');
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('the-1960-meeting_lounge');
   const [copiedUrl, setCopiedUrl] = useState<boolean>(false);
+  const [showPairModal, setShowPairModal] = useState<boolean>(false);
+  const [pairCodeInput, setPairCodeInput] = useState<string>('');
+  const [pairTargetDevice, setPairTargetDevice] = useState<string>('the-1960-meeting_lounge');
+  const [isPairing, setIsPairing] = useState<boolean>(false);
 
   // Check signage server health
   const checkServer = async (targetUrl = serverUrl) => {
@@ -69,6 +73,9 @@ export default function AdminSignagePage() {
       const json = await res.json();
       if (json.success && Array.isArray(json.data)) {
         setDevices(json.data);
+        if (json.data.length > 0 && !json.data.some((d: DeviceItem) => d.id === pairTargetDevice)) {
+          setPairTargetDevice(json.data[0].id);
+        }
       }
     } catch (e) {
       console.warn('Could not load devices:', e);
@@ -82,6 +89,45 @@ export default function AdminSignagePage() {
       checkServer(origin);
     }
   }, []);
+
+  const handleConfirmPair = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCode = pairCodeInput.replace(/\D/g, '');
+    if (cleanCode.length !== 6) {
+      toast.error('กรุณากรอกรหัส 6 หลักที่แสดงบนหน้าจอทีวี');
+      return;
+    }
+    if (!pairTargetDevice) {
+      toast.error('กรุณาเลือกจอทีวีที่ต้องการเชื่อม');
+      return;
+    }
+    setIsPairing(true);
+    try {
+      const targetObj = devices.find((d) => d.id === pairTargetDevice);
+      const res = await fetch(`${serverUrl}/api/signage/pairing/confirm`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: cleanCode,
+          device_id: pairTargetDevice,
+          device_name: targetObj?.name || pairTargetDevice,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.error(json.error || 'เชื่อมต่อไม่สำเร็จ');
+        return;
+      }
+      toast.success(`เชื่อมต่อทีวีเข้ากับ ${targetObj?.name || pairTargetDevice} เรียบร้อยแล้ว`);
+      setPairCodeInput('');
+      setShowPairModal(false);
+      fetchDevices();
+    } catch {
+      toast.error('ไม่สามารถติดต่อเซิร์ฟเวอร์ได้');
+    } finally {
+      setIsPairing(false);
+    }
+  };
 
   const handleCopyTvUrl = () => {
     const fullUrl = `${serverUrl}/tv/?deviceId=${encodeURIComponent(selectedDeviceId)}`;
@@ -115,7 +161,15 @@ export default function AdminSignagePage() {
             </div>
 
             {/* Server Status & Controls */}
-            <div className="flex items-center gap-3 bg-slate-800/80 px-4 py-2.5 rounded-xl border border-slate-700/60 self-start md:self-auto">
+            <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
+              <button
+                onClick={() => setShowPairModal(true)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#b39a4b] hover:bg-[#c4a956] text-[#091b30] font-bold text-xs shadow transition"
+              >
+                <Tv className="w-4 h-4" />
+                <span>เชื่อมต่อทีวี (Pair Code 6 หลัก)</span>
+              </button>
+              <div className="flex items-center gap-3 bg-slate-800/80 px-4 py-2.5 rounded-xl border border-slate-700/60">
               <div className="flex items-center gap-2 text-xs">
                 {isChecking ? (
                   <RefreshCw className="w-4 h-4 text-slate-400 animate-spin" />
@@ -138,6 +192,7 @@ export default function AdminSignagePage() {
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isChecking ? 'animate-spin' : ''}`} />
               </button>
+              </div>
             </div>
           </div>
 
@@ -465,6 +520,84 @@ export default function AdminSignagePage() {
           </div>
         )}
       </div>
+
+      {/* Modal: Pair Somkidvittaya TV OS via 6-Digit Code */}
+      {showPairModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">เชื่อมต่อทีวี (Somkidvittaya TV OS)</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  บนทีวีเข้า Settings → SV Signage → Pair Code แล้วนำรหัส 6 หลักมากรอกที่นี่
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPairModal(false)}
+                className="text-slate-400 hover:text-slate-700 text-xl leading-none px-2 py-1"
+              >
+                ×
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmPair} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  รหัสจับคู่ 6 หลักจากหน้าจอทีวี
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={pairCodeInput}
+                  onChange={(e) => setPairCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="เช่น 482910"
+                  className="w-full px-4 py-3 rounded-xl border border-slate-300 text-center text-2xl font-mono font-bold tracking-[0.35em] text-[#091b30] focus:outline-none focus:ring-2 focus:ring-[#12395f]"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  เลือกจุดติดตั้ง / หน้าจอใน SV Portal
+                </label>
+                <select
+                  value={pairTargetDevice}
+                  onChange={(e) => setPairTargetDevice(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#12395f]"
+                >
+                  {devices.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name} ({d.id})
+                    </option>
+                  ))}
+                  {devices.length === 0 && (
+                    <option value="the-1960-meeting_lounge">the 1960-Meetings Lounge (the-1960-meeting_lounge)</option>
+                  )}
+                </select>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPairModal(false)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  disabled={isPairing || pairCodeInput.length !== 6}
+                  className="px-5 py-2 text-xs font-bold text-white bg-[#091b30] hover:bg-[#12395f] disabled:opacity-50 rounded-xl transition"
+                >
+                  {isPairing ? 'กำลังเชื่อมต่อ...' : 'ยืนยันการเชื่อมต่อ'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
