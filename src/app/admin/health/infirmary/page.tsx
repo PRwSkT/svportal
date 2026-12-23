@@ -1,5 +1,7 @@
 'use client';
 
+import { useVisibilityPolling } from '@/hooks/useVisibilityPolling';
+
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { 
@@ -117,10 +119,11 @@ export default function SchoolInfirmaryPage() {
     }
   };
 
-  // Synchronize with bidirectional pipeline store and poll backend
+  // Synchronize with bidirectional pipeline store and poll backend only when tab is visible
+  useVisibilityPolling(fetchPipelineData, 30000);
+
   useEffect(() => {
     fetchPipelineData();
-    const interval = setInterval(fetchPipelineData, 15000);
 
     const handleUpdate = () => {
       setPipeline({ ...getPipelineState() });
@@ -129,7 +132,6 @@ export default function SchoolInfirmaryPage() {
     window.addEventListener(PIPELINE_EVENT_NAME, handleUpdate);
     window.addEventListener('storage', handleUpdate);
     return () => {
-      clearInterval(interval);
       window.removeEventListener(PIPELINE_EVENT_NAME, handleUpdate);
       window.removeEventListener('storage', handleUpdate);
     };

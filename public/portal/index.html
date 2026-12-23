@@ -387,7 +387,7 @@
               <div style="display: grid; grid-template-columns: 2fr 1.5fr 1fr auto; gap: 16px; align-items: end;">
                 <div class="form-group" style="margin-bottom: 0;">
                   <label>เลือกไฟล์สื่อ *</label>
-                  <input type="file" id="media-file-input" class="form-control" accept="video/mp4,image/*" required>
+                  <input type="file" id="media-file-input" class="form-control" accept="video/mp4,video/quicktime,video/webm,image/*" required>
                 </div>
                 <div class="form-group" style="margin-bottom: 0;">
                   <label>ชื่อสื่อ / คำอธิบาย</label>
@@ -402,6 +402,10 @@
                   <span>Upload สื่อ</span>
                 </button>
               </div>
+              <label style="display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--text-muted); cursor: pointer;">
+                <input type="checkbox" id="media-auto-optimize" checked style="width: 15px; height: 15px; accent-color: var(--primary);">
+                <span>บีบอัดไฟล์สื่ออัตโนมัติก่อนอัปโหลด (รูป → WebP ≤ 1920px, วิดีโอ &gt; 5MB → H.264 MP4) เพื่อประหยัดโควต้า CDN</span>
+              </label>
             </form>
           </div>
 
@@ -639,6 +643,7 @@
   <!-- TOAST CONTAINER -->
   <div id="toast-container"></div>
 
-  <script src="app.js?v=2.0"></script>
+  <script src="media-optimizer.js?v=1.0"></script>
+  <script src="app.js?v=2.1"></script>
 </body>
 </html>

@@ -1,5 +1,7 @@
 'use client';
 
+import { useVisibilityPolling } from '@/hooks/useVisibilityPolling';
+
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
@@ -83,15 +85,15 @@ export default function AcademicAssignmentsPage() {
     setPipeline({ ...getPipelineState() });
   }, []);
 
+  useVisibilityPolling(fetchRemoteAssignments, 30000);
+
   useEffect(() => {
     syncPipeline();
     fetchRemoteAssignments();
-    const interval = setInterval(fetchRemoteAssignments, 15000);
     const handleUpdate = () => syncPipeline();
     window.addEventListener(PIPELINE_EVENT_NAME, handleUpdate);
     window.addEventListener('storage', handleUpdate);
     return () => {
-      clearInterval(interval);
       window.removeEventListener(PIPELINE_EVENT_NAME, handleUpdate);
       window.removeEventListener('storage', handleUpdate);
     };

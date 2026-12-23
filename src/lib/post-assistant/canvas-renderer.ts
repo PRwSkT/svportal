@@ -1102,8 +1102,13 @@ export async function renderCleanWebsiteWebP(
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D context unavailable');
     src.drawTo(ctx, 0, 0, src.width, src.height, 0, 0, w, h);
-    const blob = await canvasToBlob(canvas, 'image/webp', 0.84);
-    return { blob, width: w, height: h, mimeType: blob.type || 'image/webp' };
+    let blob = await canvasToBlob(canvas, 'image/webp', 0.84);
+    // Safari does not support WebP encoding on Canvas and silently falls back to huge lossless PNG.
+    // Re-encode as JPEG when WebP encoding is unavailable to keep files ~150-300KB instead of 3-4MB.
+    if (blob.type !== 'image/webp') {
+      blob = await canvasToBlob(canvas, 'image/jpeg', 0.84);
+    }
+    return { blob, width: w, height: h, mimeType: blob.type || 'image/jpeg' };
   } finally {
     src.cleanup();
     resetCanvas(canvas);

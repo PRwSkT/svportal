@@ -63,6 +63,7 @@ export async function POST(req: NextRequest) {
                 .from('website-content')
                 .upload(`exams/diagrams/${filename}`, buffer, {
                   contentType: 'image/jpeg',
+                  cacheControl: '31536000',
                   upsert: true
                 });
 

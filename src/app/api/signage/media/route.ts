@@ -88,6 +88,7 @@ export async function POST(request: Request) {
       .from('signage-media')
       .upload(fileName, buffer, {
         contentType: file.type || (isVideo ? 'video/mp4' : 'image/jpeg'),
+        cacheControl: '31536000',
         upsert: true,
       });
 

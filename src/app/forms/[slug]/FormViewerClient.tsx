@@ -586,13 +586,13 @@ export default function FormViewerClient({
         fileToUpload = await compressImage(file, 1600, 0.85);
       }
 
-      const fileExt = file.name.split('.').pop() || 'bin';
+      const fileExt = fileToUpload.name.split('.').pop() || 'bin';
       const fileName = `${initialForm.id}/${fieldKey}_${Date.now()}.${fileExt}`;
 
       const { data, error } = await supabase.storage
         .from('form-attachments')
         .upload(fileName, fileToUpload, {
-          cacheControl: '3600',
+          cacheControl: '31536000',
           upsert: true,
         });
 

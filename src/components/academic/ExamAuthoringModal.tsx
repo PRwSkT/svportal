@@ -35,8 +35,13 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AcademicCourse, AcademicExam, AcademicExamQuestion, ChoiceOption, ExamQuestionType, ExamStatus } from '@/types/academic';
+import dynamic from 'next/dynamic';
 import { MathEquationEditorModal, KaTeXInline } from '@/components/academic/MathEquationEditor';
-import { InStudioDiagramBuilderModal } from '@/components/academic/InStudioDiagramBuilder';
+
+const InStudioDiagramBuilderModal = dynamic(
+  () => import('@/components/academic/InStudioDiagramBuilder').then((m) => m.InStudioDiagramBuilderModal),
+  { ssr: false }
+);
 import { 
   parseImageUrlMeta, 
   formatImageUrlMeta, 

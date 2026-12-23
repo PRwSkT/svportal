@@ -1,5 +1,7 @@
 'use client';
 
+import { useVisibilityPolling } from '@/hooks/useVisibilityPolling';
+
 import { motion } from 'framer-motion';
 import { useState, useEffect } from 'react';
 import { LayoutDashboard, Wallet, ShoppingBag, GraduationCap, TrendingUp, Clock, RefreshCw, AlertTriangle, CheckCircle2, Server, Globe, FileText, Image as ImageIcon, Users, Calendar } from 'lucide-react';
@@ -30,10 +32,10 @@ export default function DashboardView({ initialData, thaiDate, localISOTime }: {
     }
   };
 
+  useVisibilityPolling(() => fetchData(selectedDate), 30000);
+
   useEffect(() => {
     fetchData(selectedDate);
-    const interval = setInterval(() => fetchData(selectedDate), 15000);
-    return () => clearInterval(interval);
   }, [selectedDate, language]);
 
   const currentDisplayDate = (() => {

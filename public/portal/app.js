@@ -728,7 +728,7 @@ function uploadFileWithProgress(signedUrl, file, contentType, onProgress) {
     xhr.open('PUT', signedUrl, true);
     xhr.setRequestHeader('Content-Type', contentType || 'application/octet-stream');
     xhr.setRequestHeader('x-upsert', 'true');
-    xhr.setRequestHeader('cache-control', 'max-age=3600');
+    xhr.setRequestHeader('cache-control', 'max-age=31536000');
 
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && typeof onProgress === 'function') {
@@ -762,15 +762,39 @@ async function handleUploadMedia(event) {
     return;
   }
 
-  const file = fileInput.files[0];
-  const title = (titleInput.value || '').trim() || file.name;
+  const rawFile = fileInput.files[0];
+  const title = (titleInput.value || '').trim() || rawFile.name;
   const durationSeconds = parseInt(durationInput.value, 10) || 10;
+  const autoOptimizeCheckbox = document.getElementById('media-auto-optimize');
+  const shouldOptimize = !autoOptimizeCheckbox || autoOptimizeCheckbox.checked;
 
   btn.disabled = true;
-  btn.innerHTML = `<span>กำลังเตรียมอัปโหลด...</span>`;
+  btn.innerHTML = `<span>กำลังเตรียมไฟล์...</span>`;
 
   try {
+    let file = rawFile;
+    let savedSummary = '';
+
+    // Step 0: Client-side Re-encode (Images -> WebP <= 1920px, Videos > 5MB -> H.264 MP4)
+    if (shouldOptimize && window.SVMediaOptimizer) {
+      const optResult = await window.SVMediaOptimizer.optimizeMediaForSignage(rawFile, {
+        onStatus: (msg) => {
+          btn.innerHTML = `<span>${msg}</span>`;
+        }
+      });
+      if (optResult && optResult.file) {
+        file = optResult.file;
+      }
+      if (optResult && optResult.optimized) {
+        const beforeStr = window.SVMediaOptimizer.formatBytes(optResult.originalSize);
+        const afterStr = window.SVMediaOptimizer.formatBytes(optResult.optimizedSize);
+        const savedPct = Math.round((1 - optResult.optimizedSize / optResult.originalSize) * 100);
+        savedSummary = ` (บีบอัด ${beforeStr} → ${afterStr}, ลดลง ${savedPct}%)`;
+      }
+    }
+
     // Step 1: Request one-time Signed Upload URL from server (bypasses Netlify 6MB payload limit)
+    btn.innerHTML = `<span>กำลังเตรียมอัปโหลด...</span>`;
     const signRes = await fetch(`${API_BASE}/media/upload-url`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -810,7 +834,7 @@ async function handleUploadMedia(event) {
     const saveJson = await saveRes.json();
 
     if (saveJson.success) {
-      showToast('อัปโหลดไฟล์สื่อสำเร็จ!');
+      showToast(`อัปโหลดไฟล์สื่อสำเร็จ!${savedSummary}`);
       fileInput.value = '';
       titleInput.value = '';
       loadMedia();

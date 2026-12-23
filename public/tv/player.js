@@ -392,7 +392,7 @@ function recoverStalledVideo(activeVideo, reason) {
   try {
     const savedTime = activeVideo.currentTime || 0;
     const currentItem = currentPlaylist && currentPlaylist.items ? currentPlaylist.items[currentIndex] : null;
-    const targetSrc = (currentItem && currentItem.url) || activeVideo.src;
+    const targetSrc = (currentItem && getCachedMediaUrl(currentItem.url)) || activeVideo.src;
     console.warn(`[Watchdog] Recovering video (${reason}) at ${savedTime.toFixed(1)}s`);
     videoStallTicks = 0;
     if (targetSrc) {
@@ -708,14 +708,90 @@ function applyOrientation(orientation) {
   }
 }
 
-// Prefetch files into browser cache
-function prefetchMedia(items) {
-  items.forEach(item => {
-    if (item.type === 'image') {
+// Persistent Local Media Cache (Cache Storage API) — downloads each image/video ONCE
+// to eliminate repeated CDN egress when looping playlists 24/7.
+const MEDIA_CACHE_NAME = 'sv-tv-media-v1';
+const mediaBlobUrlMap = new Map();
+const mediaInFlightMap = new Map();
+
+function getCachedMediaUrl(remoteUrl) {
+  if (!remoteUrl) return remoteUrl;
+  return mediaBlobUrlMap.get(remoteUrl) || remoteUrl;
+}
+
+async function ensureMediaCached(remoteUrl) {
+  if (!remoteUrl || !('caches' in window)) return;
+  if (mediaBlobUrlMap.has(remoteUrl) || mediaInFlightMap.has(remoteUrl)) return;
+
+  const task = (async () => {
+    try {
+      const cache = await caches.open(MEDIA_CACHE_NAME);
+      let res = await cache.match(remoteUrl);
+      if (!res) {
+        const fetched = await fetch(remoteUrl, { mode: 'cors', cache: 'force-cache' });
+        if (!fetched.ok) return;
+        // Cache only full 200 responses
+        if (fetched.status === 200) {
+          try {
+            await cache.put(remoteUrl, fetched.clone());
+          } catch (quotaErr) {
+            console.warn('[MediaCache] Cache storage put failed (quota?):', quotaErr.message);
+          }
+          res = fetched;
+        }
+      }
+      if (res) {
+        const blob = await res.blob();
+        if (blob && blob.size > 0) {
+          const objectUrl = URL.createObjectURL(blob);
+          const prevUrl = mediaBlobUrlMap.get(remoteUrl);
+          if (prevUrl) URL.revokeObjectURL(prevUrl);
+          mediaBlobUrlMap.set(remoteUrl, objectUrl);
+        }
+      }
+    } catch (err) {
+      console.warn('[MediaCache] Failed to cache media, falling back to direct URL:', remoteUrl, err.message);
+    } finally {
+      mediaInFlightMap.delete(remoteUrl);
+    }
+  })();
+
+  mediaInFlightMap.set(remoteUrl, task);
+  await task;
+}
+
+// Prefetch images & videos into persistent local Cache Storage and prune stale entries
+async function prefetchMedia(items) {
+  const activeUrls = new Set(items.map(i => i.url).filter(Boolean));
+
+  // Revoke and prune stale cached media no longer in the active playlist
+  for (const [url, blobUrl] of mediaBlobUrlMap.entries()) {
+    if (!activeUrls.has(url)) {
+      URL.revokeObjectURL(blobUrl);
+      mediaBlobUrlMap.delete(url);
+    }
+  }
+  if ('caches' in window) {
+    try {
+      const cache = await caches.open(MEDIA_CACHE_NAME);
+      const keys = await cache.keys();
+      await Promise.all(
+        keys
+          .filter(req => !activeUrls.has(req.url))
+          .map(req => cache.delete(req))
+      );
+    } catch (e) {}
+  }
+
+  // Cache each playlist item sequentially to avoid saturating TV RAM/bandwidth
+  for (const item of items) {
+    if (!item.url) continue;
+    await ensureMediaCached(item.url);
+    if (item.type === 'image' && !mediaBlobUrlMap.has(item.url)) {
       const img = new Image();
       img.src = item.url;
     }
-  });
+  }
 }
 
 // 2. PLAYBACK & TRANSITION ENGINE (Double Buffering)
@@ -775,7 +851,8 @@ function playNext() {
   if (item.type === 'video' && currentPlaylist.items.length === 1) {
     const activeEl = activeLayer === 'a' ? layerA : layerB;
     const existingVideo = activeEl ? activeEl.querySelector('video.foreground-media') : null;
-    if (existingVideo && existingVideo.src && existingVideo.src.includes(item.url) && !existingVideo.error) {
+    const resolvedSingleUrl = getCachedMediaUrl(item.url);
+    if (existingVideo && existingVideo.src && (existingVideo.src.includes(item.url) || existingVideo.src === resolvedSingleUrl) && !existingVideo.error) {
       const isMutedByConfig = currentPlaylist.is_muted === true || currentPlaylist.is_muted === 1;
       const volumeLevel = (currentPlaylist.volume !== undefined && currentPlaylist.volume !== null ? currentPlaylist.volume : 100) / 100;
       existingVideo.loop = true;
@@ -841,7 +918,7 @@ function playNext() {
 
     // Foreground crisp video (fit contain, hardware accelerated, unmuted if allowed)
     const video = document.createElement('video');
-    video.src = item.url;
+    video.src = getCachedMediaUrl(item.url);
     video.autoplay = true;
     video.playsInline = true;
     video.loop = (currentPlaylist.items.length === 1);
@@ -939,14 +1016,15 @@ function playNext() {
     const durationMs = (item.duration_seconds || 10) * 1000;
 
     // 1. Ambient blurred image background
+    const resolvedImgUrl = getCachedMediaUrl(item.url);
     const bgImg = document.createElement('img');
-    bgImg.src = item.url;
+    bgImg.src = resolvedImgUrl;
     bgImg.className = 'ambient-blur';
     wrapper.appendChild(bgImg);
 
     // 2. Foreground crisp image (fit contain)
     const img = document.createElement('img');
-    img.src = item.url;
+    img.src = resolvedImgUrl;
     img.className = 'foreground-media';
 
     img.onload = async () => {

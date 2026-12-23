@@ -1,5 +1,7 @@
 'use client';
 
+import { useVisibilityPolling } from '@/hooks/useVisibilityPolling';
+
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { 
@@ -57,10 +59,10 @@ export default function SchoolVanSafetyPage() {
     }
   };
 
+  useVisibilityPolling(fetchRoutes, 30000);
+
   useEffect(() => {
     fetchRoutes();
-    const interval = setInterval(fetchRoutes, 15000);
-    return () => clearInterval(interval);
   }, [selectedDate, tripType]);
 
   // Audio Siren Functions using Web Audio API

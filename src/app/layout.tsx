@@ -2,11 +2,10 @@ import type { Metadata, Viewport } from "next";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { AppNav } from "@/components/AppNav";
-import { GlobalNongFahBot } from "@/components/nongfah/GlobalNongFahBot";
+import { LazyGlobalNongFahBot } from "@/components/nongfah/LazyGlobalNongFahBot";
 import { PushOptInPrompt } from "@/components/PushOptInPrompt";
 import { GlobalWatermark, GlobalMainContainer } from "@/components/GlobalWatermark";
 import { Toaster } from "sonner";
-import { headers } from "next/headers";
 import "./globals.css";
 
 export const viewport: Viewport = {
@@ -37,14 +36,11 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const headersList = await headers();
-  const nonce = headersList.get('x-nonce') || undefined;
-
   return (
     <html
       lang="th"
@@ -63,7 +59,7 @@ export default async function RootLayout({
             <GlobalMainContainer>
               {children}
             </GlobalMainContainer>
-            <GlobalNongFahBot />
+            <LazyGlobalNongFahBot />
             <PushOptInPrompt />
           </AuthProvider>
         </LanguageProvider>

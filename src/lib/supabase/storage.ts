@@ -11,7 +11,7 @@ export async function uploadWebsiteFile(file: File, folderPath: string): Promise
     .storage
     .from('website-content')
     .upload(filePath, file, {
-      cacheControl: '3600',
+      cacheControl: '31536000',
       upsert: false
     });
 

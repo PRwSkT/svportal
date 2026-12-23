@@ -93,7 +93,7 @@ export async function POST(request: Request) {
       const { data: uploadData, error: uploadError } = await supabase.storage
         .from('website-content')
         .upload(filePath, file, {
-          cacheControl: '3600',
+          cacheControl: '31536000',
           upsert: false,
         });
 

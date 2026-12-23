@@ -49,6 +49,7 @@ export async function POST(req: NextRequest) {
       .from(BUCKET_NAME)
       .upload(storagePath, buffer, {
         contentType: file.type,
+        cacheControl: '31536000',
         upsert: false,
       });
 

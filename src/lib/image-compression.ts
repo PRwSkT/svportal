@@ -44,7 +44,8 @@ export async function compressImage(file: File, maxWidth = 2048, quality = 0.85)
         // Convert large PNGs or photos to WebP (with JPEG fallback) to prevent huge lossless PNG uploads
         const tryMime = file.type === 'image/png' ? 'image/webp' : 'image/jpeg';
         const handleBlob = (blob: Blob | null, mimeUsed: string) => {
-          if (!blob) {
+          // Safari returns a non-null image/png blob when image/webp encoding is unsupported
+          if (!blob || (mimeUsed === 'image/webp' && blob.type !== 'image/webp')) {
             if (mimeUsed === 'image/webp') {
               canvas.toBlob((jpgBlob) => handleBlob(jpgBlob, 'image/jpeg'), 'image/jpeg', quality);
               return;
@@ -52,10 +53,11 @@ export async function compressImage(file: File, maxWidth = 2048, quality = 0.85)
             resolve(file);
             return;
           }
-          const ext = mimeUsed === 'image/webp' ? '.webp' : '.jpg';
+          const actualMime = blob.type || mimeUsed;
+          const ext = actualMime === 'image/webp' ? '.webp' : '.jpg';
           const baseName = file.name.replace(/\.[^/.]+$/, '');
           const compressedFile = new File([blob], `${baseName}${ext}`, {
-            type: mimeUsed,
+            type: actualMime,
             lastModified: Date.now(),
           });
           resolve(compressedFile);

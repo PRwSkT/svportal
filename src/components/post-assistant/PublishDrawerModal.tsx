@@ -137,11 +137,14 @@ async function uploadBlobViaSignedUrl(params: {
   }
 
   const signedData = mintParsed.data.data;
+  const cacheControl =
+    params.bucket === 'website-content' ? 'max-age=31536000' : 'max-age=3600';
   const putRes = await fetch(signedData.signedUrl as string, {
     method: 'PUT',
     headers: {
       'Content-Type': params.contentType,
       'x-upsert': 'false',
+      'cache-control': cacheControl,
     },
     body: params.blob,
   });
@@ -797,6 +800,15 @@ export function PublishDrawerModal({
           webSlug: localWebSlug,
         });
       } else if (hadSuccess) {
+        // Best-effort cleanup of temporary post-media staging files once social publish finishes.
+        // Skip cleanup in video mode if website channel also references the staged video path.
+        if (mediaMode === 'photo' || !channels.website) {
+          fetch('/api/post-assistant/media/cleanup', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ draftId: resolvedDraftId }),
+          }).catch(() => {});
+        }
         onPublishedSuccess({
           draftId: resolvedDraftId,
           allSelectedSucceeded: true,

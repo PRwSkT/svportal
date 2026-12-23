@@ -55,14 +55,14 @@ export async function GET(req: NextRequest) {
       query = query.eq('publish_to_web', true);
     }
 
-    const { data: events, error } = await query;
+    const [{ data: events, error }, { data: personnelList }] = await Promise.all([
+      query,
+      supabase
+        .from('personnel')
+        .select('id, name_th, position_th, category, user_id')
+        .eq('is_active', true),
+    ]);
     if (error) throw error;
-
-    // Fetch personnel to enrich assigned_personnel_ids
-    const { data: personnelList } = await supabase
-      .from('personnel')
-      .select('id, name_th, position_th, category, user_id')
-      .eq('is_active', true);
 
     const personnelMap = new Map((personnelList || []).map((p: any) => [
       p.id,
@@ -87,11 +87,24 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    return NextResponse.json({
-      success: true,
-      events: enrichedEvents,
-      count: enrichedEvents.length
-    });
+    const headers: Record<string, string> =
+      publishedOnly === 'true'
+        ? {
+            'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+            'Netlify-CDN-Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
+          }
+        : {
+            'Cache-Control': 'private, max-age=15, stale-while-revalidate=30',
+          };
+
+    return NextResponse.json(
+      {
+        success: true,
+        events: enrichedEvents,
+        count: enrichedEvents.length
+      },
+      { headers }
+    );
   } catch (error: any) {
     console.error('Error fetching calendar events:', error);
     return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });

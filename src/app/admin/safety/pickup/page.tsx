@@ -25,6 +25,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useVisibilityPolling } from '@/hooks/useVisibilityPolling';
 import { useLanguage } from '@/contexts/LanguageContext';
 import {
   getPipelineState,
@@ -68,15 +69,15 @@ export default function SmartPickupKioskPage() {
     setPipeline({ ...getPipelineState() });
   }, []);
 
+  useVisibilityPolling(syncPipeline, 15000);
+
   useEffect(() => {
     syncPipeline();
-    const interval = setInterval(syncPipeline, 10000);
 
     const handleUpdate = () => syncPipeline();
     window.addEventListener(PIPELINE_EVENT_NAME, handleUpdate);
     window.addEventListener('storage', handleUpdate);
     return () => {
-      clearInterval(interval);
       window.removeEventListener(PIPELINE_EVENT_NAME, handleUpdate);
       window.removeEventListener('storage', handleUpdate);
     };

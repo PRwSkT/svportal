@@ -34,10 +34,18 @@ import {
   FileDown
 } from 'lucide-react';
 import { toast } from 'sonner';
+import dynamic from 'next/dynamic';
 import { printDocumentViaSandbox, openDocumentPreviewInTab } from '@/lib/documents/print-service';
-import { ExamPrintModal } from '@/components/academic/ExamPrintModal';
-import { ExamAuthoringModal } from '@/components/academic/ExamAuthoringModal';
 import { ExamDeleteConfirmModal } from '@/components/academic/ExamDeleteConfirmModal';
+
+const ExamPrintModal = dynamic(
+  () => import('@/components/academic/ExamPrintModal').then((m) => m.ExamPrintModal),
+  { ssr: false }
+);
+const ExamAuthoringModal = dynamic(
+  () => import('@/components/academic/ExamAuthoringModal').then((m) => m.ExamAuthoringModal),
+  { ssr: false }
+);
 
 interface ExamItem {
   id: string;

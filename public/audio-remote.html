@@ -244,7 +244,12 @@
         });
 
       fetchState();
-      setInterval(fetchState, 5000);
+      setInterval(() => {
+        if (document.visibilityState === 'visible') fetchState();
+      }, 10000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') fetchState();
+      });
     });
 
     function extractVideoID(url) {
